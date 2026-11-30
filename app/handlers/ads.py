@@ -109,7 +109,7 @@ async def ad_body(message: Message, state: FSMContext, db) -> None:
         "📸 <b>ثبت آگهی · مرحله ۲ از ۳</b>\n\nتا ۱۰ عکس، ویدئو، فایل، گیف یا فایل صوتی بفرست.\nوقتی تموم شد، روی <b>پایان فایل‌ها</b> بزن."
     )
     prompt = await message.answer(
-        prompt_text, parse_mode="HTML", reply_markup=media_step_keyboard(False)
+        prompt_text, parse_mode="HTML", reply_markup=media_step_keyboard(False, language)
     )
     await state.update_data(media_prompt_message_id=prompt.message_id)
 
@@ -155,7 +155,7 @@ async def ad_media(message: Message, state: FSMContext, db) -> None:
                 chat_id=message.chat.id,
                 message_id=prompt_id,
                 parse_mode="HTML",
-                reply_markup=media_step_keyboard(True),
+                reply_markup=media_step_keyboard(True, language),
             )
         else:
             prompt = await message.answer(
@@ -251,7 +251,7 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
             "آگهی در صف بررسی مدیر قرار گرفت."
         ),
         parse_mode="HTML",
-        reply_markup=main_menu(),
+        reply_markup=main_menu(False, language),
     )
 
     staff_ids = await get_staff_ids(db, settings.owner_id_set)
@@ -289,7 +289,7 @@ async def show_search_results(target: Message, db, query: str, language: str) ->
             f"🌈 <b>ARYASHOP · #{ad['id']}</b>\n\n{escape(ad['body'][:2500])}\n\n"
             f"📎 {len(items)} attachment(s)",
             parse_mode="HTML",
-            reply_markup=contact_keyboard("", ad["id"]),
+            reply_markup=contact_keyboard("", ad["id"], language),
         )
 
 
@@ -337,7 +337,7 @@ async def my_ads(callback: CallbackQuery, db) -> None:
     language = await get_user_language(db, callback.from_user.id)
     await callback.answer()
     if not rows:
-        await callback.message.answer(t(language, "no_ads"), reply_markup=main_menu())
+        await callback.message.answer(t(language, "no_ads"), reply_markup=main_menu(False, language))
         return
     labels = {
         "pending": "🕒 Pending" if language == "en" else "🕒 در انتظار",
@@ -353,7 +353,7 @@ async def my_ads(callback: CallbackQuery, db) -> None:
     await callback.message.answer(
         f"✨ <b>{title}</b>\n\n" + "\n\n".join(lines),
         parse_mode="HTML",
-        reply_markup=main_menu(),
+        reply_markup=main_menu(False, language),
     )
 
 
