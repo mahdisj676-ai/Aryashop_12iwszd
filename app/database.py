@@ -1,3 +1,4 @@
+import json
 import asyncpg
 
 
@@ -35,6 +36,8 @@ CREATE TABLE IF NOT EXISTS ads (
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days')
 );
 
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS media_items JSONB NOT NULL DEFAULT '[]'::jsonb;
+
 CREATE TABLE IF NOT EXISTS ad_publications (
     id BIGSERIAL PRIMARY KEY,
     ad_id BIGINT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
@@ -43,9 +46,21 @@ CREATE TABLE IF NOT EXISTS ad_publications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS reports (
+    id BIGSERIAL PRIMARY KEY,
+    ad_id BIGINT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
+    reporter_id BIGINT NOT NULL REFERENCES users(user_id),
+    reason TEXT NOT NULL DEFAULT 'Reported from listing',
+    status TEXT NOT NULL DEFAULT 'open'
+      CHECK (status IN ('open', 'reviewed', 'dismissed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(ad_id, reporter_id)
+);
+
 CREATE INDEX IF NOT EXISTS ads_status_created_idx ON ads(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS ads_expiry_idx ON ads(expires_at) WHERE status = 'approved';
 CREATE INDEX IF NOT EXISTS ad_publications_ad_idx ON ad_publications(ad_id);
+CREATE INDEX IF NOT EXISTS reports_status_idx ON reports(status, created_at DESC);
 """
 
 
@@ -67,6 +82,17 @@ async def ensure_user(pool: asyncpg.Pool, user_id: int, username: str | None) ->
     )
 
 
+async def get_user_language(pool: asyncpg.Pool, user_id: int) -> str:
+    value = await pool.fetchval("SELECT language FROM users WHERE user_id = $1", user_id)
+    return value if value in {"fa", "en"} else "fa"
+
+
+async def set_user_language(pool: asyncpg.Pool, user_id: int, language: str) -> None:
+    if language not in {"fa", "en"}:
+        return
+    await pool.execute("UPDATE users SET language = $2 WHERE user_id = $1", user_id, language)
+
+
 async def is_staff(pool: asyncpg.Pool, user_id: int, owner_ids: set[int]) -> bool:
     if user_id in owner_ids:
         return True
@@ -74,13 +100,15 @@ async def is_staff(pool: asyncpg.Pool, user_id: int, owner_ids: set[int]) -> boo
     return role in {"admin", "moderator"}
 
 
-async def can_manage_channels(
-    pool: asyncpg.Pool, user_id: int, owner_ids: set[int]
-) -> bool:
+async def can_manage_channels(pool: asyncpg.Pool, user_id: int, owner_ids: set[int]) -> bool:
     if user_id in owner_ids:
         return True
     role = await pool.fetchval("SELECT role FROM roles WHERE user_id = $1", user_id)
     return role in {"admin", "channel_manager"}
+
+
+async def is_owner(pool: asyncpg.Pool, user_id: int, owner_ids: set[int]) -> bool:
+    return user_id in owner_ids
 
 
 async def get_staff_ids(pool: asyncpg.Pool, owner_ids: set[int]) -> set[int]:
@@ -96,38 +124,118 @@ async def create_ad(
     pool: asyncpg.Pool,
     user_id: int,
     body: str,
-    media_type: str | None,
-    media_file_id: str | None,
+    media_items: list[dict],
     public_contact: str | None,
 ) -> int:
+    first = media_items[0] if media_items else {}
     return await pool.fetchval(
         """
-        INSERT INTO ads(user_id, body, media_type, media_file_id, public_contact)
-        VALUES($1, $2, $3, $4, $5) RETURNING id
+        INSERT INTO ads(user_id, body, media_type, media_file_id, media_items, public_contact)
+        VALUES($1, $2, $3, $4, $5::jsonb, $6) RETURNING id
         """,
         user_id,
         body,
-        media_type,
-        media_file_id,
+        first.get("type"),
+        first.get("file_id"),
+        json.dumps(media_items),
         public_contact,
     )
+
+
+def decode_media_items(ad) -> list[dict]:
+    raw = ad.get("media_items") if hasattr(ad, "get") else None
+    if raw:
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError:
+                raw = []
+        if isinstance(raw, list) and raw:
+            return raw
+    if ad.get("media_type") and ad.get("media_file_id"):
+        return [{"type": ad["media_type"], "file_id": ad["media_file_id"]}]
+    return []
 
 
 async def get_ad(pool: asyncpg.Pool, ad_id: int):
     return await pool.fetchrow("SELECT * FROM ads WHERE id = $1", ad_id)
 
 
-async def set_ad_status(
-    pool: asyncpg.Pool, ad_id: int, status: str, reviewer_id: int
-) -> bool:
+async def get_user_ads(pool: asyncpg.Pool, user_id: int, limit: int = 10):
+    return await pool.fetch(
+        """
+        SELECT id, body, status, created_at, expires_at
+        FROM ads WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2
+        """,
+        user_id, limit,
+    )
+
+
+async def get_dashboard_stats(pool: asyncpg.Pool) -> dict:
+    row = await pool.fetchrow(
+        """
+        SELECT
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE status = 'pending')::int AS pending,
+          COUNT(*) FILTER (WHERE status = 'approved')::int AS approved,
+          COUNT(*) FILTER (WHERE status = 'rejected')::int AS rejected,
+          COUNT(*) FILTER (WHERE status = 'expired')::int AS expired
+        FROM ads
+        """
+    )
+    users = await pool.fetchval("SELECT COUNT(*) FROM users")
+    channels = await pool.fetchval("SELECT COUNT(*) FROM channels WHERE active = TRUE")
+    reports = await pool.fetchval("SELECT COUNT(*) FROM reports WHERE status = 'open'")
+    return {**dict(row), "users": users, "channels": channels, "reports": reports}
+
+
+async def get_pending_ads(pool: asyncpg.Pool, limit: int = 20):
+    return await pool.fetch(
+        "SELECT * FROM ads WHERE status = 'pending' ORDER BY created_at ASC LIMIT $1",
+        limit,
+    )
+
+
+async def get_open_reports(pool: asyncpg.Pool, limit: int = 20):
+    return await pool.fetch(
+        """
+        SELECT r.id, r.ad_id, r.reporter_id, r.reason, r.created_at, a.body
+        FROM reports r JOIN ads a ON a.id = r.ad_id
+        WHERE r.status = 'open' ORDER BY r.created_at ASC LIMIT $1
+        """,
+        limit,
+    )
+
+
+async def create_report(pool: asyncpg.Pool, ad_id: int, reporter_id: int, reason: str):
+    return await pool.fetchval(
+        """
+        INSERT INTO reports(ad_id, reporter_id, reason)
+        VALUES($1, $2, $3)
+        ON CONFLICT(ad_id, reporter_id) DO NOTHING
+        RETURNING id
+        """,
+        ad_id, reporter_id, reason[:500],
+    )
+
+
+async def close_report(pool: asyncpg.Pool, report_id: int, status: str = "reviewed"):
+    if status not in {"reviewed", "dismissed"}:
+        return False
+    result = await pool.execute(
+        "UPDATE reports SET status = $2 WHERE id = $1 AND status = 'open'",
+        report_id, status,
+    )
+    return result.endswith("1")
+
+
+async def set_ad_status(pool: asyncpg.Pool, ad_id: int, status: str, reviewer_id: int) -> bool:
     result = await pool.execute(
         """
         UPDATE ads SET status = $2, reviewed_by = $3
         WHERE id = $1 AND status = 'pending'
         """,
-        ad_id,
-        status,
-        reviewer_id,
+        ad_id, status, reviewer_id,
     )
     return result.endswith("1")
 
@@ -138,14 +246,31 @@ async def add_channel(pool: asyncpg.Pool, channel_id: str, title: str | None) ->
         INSERT INTO channels(channel_id, title, active) VALUES($1, $2, TRUE)
         ON CONFLICT(channel_id) DO UPDATE SET title = EXCLUDED.title, active = TRUE
         """,
-        channel_id,
-        title,
+        channel_id, title,
     )
+
+
+async def remove_channel(pool: asyncpg.Pool, channel_id: str) -> bool:
+    result = await pool.execute(
+        "UPDATE channels SET active = FALSE WHERE channel_id = $1 AND active = TRUE",
+        channel_id,
+    )
+    return result.endswith("1")
 
 
 async def get_channels(pool: asyncpg.Pool):
     return await pool.fetch(
-        "SELECT channel_id FROM channels WHERE active = TRUE ORDER BY added_at"
+        "SELECT channel_id, title FROM channels WHERE active = TRUE ORDER BY added_at"
+    )
+
+
+async def list_team(pool: asyncpg.Pool):
+    return await pool.fetch(
+        """
+        SELECT r.user_id, u.username, r.role
+        FROM roles r LEFT JOIN users u ON u.user_id = r.user_id
+        ORDER BY r.role, r.user_id LIMIT 50
+        """
     )
 
 
@@ -158,22 +283,17 @@ async def set_role(pool: asyncpg.Pool, user_id: int, role: str) -> None:
         INSERT INTO roles(user_id, role) VALUES($1, $2)
         ON CONFLICT(user_id) DO UPDATE SET role = EXCLUDED.role
         """,
-        user_id,
-        role,
+        user_id, role,
     )
 
 
-async def record_publication(
-    pool: asyncpg.Pool, ad_id: int, channel_id: str, message_id: int
-) -> None:
+async def record_publication(pool: asyncpg.Pool, ad_id: int, channel_id: str, message_id: int) -> None:
     await pool.execute(
         """
         INSERT INTO ad_publications(ad_id, channel_id, message_id)
         VALUES($1, $2, $3)
         """,
-        ad_id,
-        channel_id,
-        message_id,
+        ad_id, channel_id, message_id,
     )
 
 
