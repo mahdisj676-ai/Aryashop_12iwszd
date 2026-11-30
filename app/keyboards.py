@@ -1,4 +1,9 @@
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+)
 
 from app.config import settings
 
@@ -10,6 +15,68 @@ def _button(text: str, callback: str, style: str | None = None, emoji_id: str | 
     if emoji_id:
         kwargs["icon_custom_emoji_id"] = emoji_id
     return InlineKeyboardButton(**kwargs)
+
+
+def _reply_button(text: str, style: str | None = None, emoji_id: str | None = None):
+    kwargs = {"text": text}
+    if style:
+        kwargs["style"] = style
+    if emoji_id:
+        kwargs["icon_custom_emoji_id"] = emoji_id
+    return KeyboardButton(**kwargs)
+
+
+def persistent_menu(is_admin: bool = False, language: str = "fa") -> ReplyKeyboardMarkup:
+    """Permanent, color-styled menu shown below the Telegram message input."""
+    if language == "en":
+        rows = [
+            [_reply_button("🛍 Browse listings", "success", settings.emoji_home_id)],
+            [
+                _reply_button("➕ Create listing", "primary", settings.emoji_add_id),
+                _reply_button("📦 My listings", "primary", settings.emoji_ads_id),
+            ],
+            [
+                _reply_button("🔎 Search", "primary"),
+                _reply_button("💬 Support", "success"),
+            ],
+            [
+                _reply_button("🌐 Language", "primary"),
+                _reply_button("💎 Help & rules", "primary", settings.emoji_help_id),
+            ],
+        ]
+        if is_admin:
+            rows.append([
+                _reply_button("👑 Admin panel", "success", settings.emoji_admin_id)
+            ])
+        placeholder = "Choose an Aryashop section…"
+    else:
+        rows = [
+            [_reply_button("🛍 مشاهده آگهی‌ها", "success", settings.emoji_home_id)],
+            [
+                _reply_button("➕ ثبت آگهی", "primary", settings.emoji_add_id),
+                _reply_button("📦 آگهی‌های من", "primary", settings.emoji_ads_id),
+            ],
+            [
+                _reply_button("🔎 جست‌وجو", "primary"),
+                _reply_button("💬 پشتیبانی", "success"),
+            ],
+            [
+                _reply_button("🌐 تغییر زبان", "primary"),
+                _reply_button("💎 راهنما و قوانین", "primary", settings.emoji_help_id),
+            ],
+        ]
+        if is_admin:
+            rows.append([
+                _reply_button("👑 پنل مدیریت", "success", settings.emoji_admin_id)
+            ])
+        placeholder = "یکی از بخش‌های آریاشاپ رو انتخاب کن…"
+
+    return ReplyKeyboardMarkup(
+        keyboard=rows,
+        is_persistent=True,
+        resize_keyboard=True,
+        input_field_placeholder=placeholder,
+    )
 
 
 def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMarkup:
