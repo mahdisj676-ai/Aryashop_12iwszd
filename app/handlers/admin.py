@@ -2,6 +2,8 @@ from html import escape
 
 from aiogram import F, Router
 from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
 from app.config import settings
@@ -15,6 +17,7 @@ from app.database import (
     get_dashboard_stats,
     get_open_reports,
     get_pending_ads,
+    get_user_language,
     is_staff,
     list_team,
     record_publication,
@@ -28,11 +31,16 @@ from app.keyboards import (
     contact_keyboard,
     moderation_keyboard,
     report_keyboard,
+    rejection_cancel_keyboard,
 )
 from app.media import send_media_items
 
 router = Router()
 ALLOWED_ROLES = {"admin", "moderator", "channel_manager", "user"}
+
+
+class RejectionForm(StatesGroup):
+    reason = State()
 
 
 async def can_open_panel(db, user_id: int) -> bool:
@@ -56,6 +64,7 @@ async def show_admin_home(target, db, user_id: int) -> None:
         f"🕒 Pending review: <b>{stats['pending']}</b>\n"
         f"✅ Published: <b>{stats['approved']}</b>\n"
         f"🚩 Open reports: <b>{stats['reports']}</b>\n"
+        f"💬 Support tickets: <b>{stats['support']}</b>\n"
         f"👥 Users: <b>{stats['users']}</b>\n"
         f"📣 Active channels: <b>{stats['channels']}</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
@@ -330,7 +339,7 @@ async def admin_recent(callback: CallbackQuery, db) -> None:
 
 
 @router.callback_query(F.data.startswith("ad:"))
-async def moderate_callback(callback: CallbackQuery, db) -> None:
+async def moderate_callback(callback: CallbackQuery, state: FSMContext, db) -> None:
     if not await is_staff(db, callback.from_user.id, settings.owner_id_set):
         await callback.answer("Moderator access required.", show_alert=True)
         return
@@ -348,6 +357,20 @@ async def moderate_callback(callback: CallbackQuery, db) -> None:
     ad = await get_ad(db, ad_id)
     if not ad or ad["status"] != "pending":
         await callback.answer("This listing has already been reviewed.", show_alert=True)
+        return
+
+    if status == "rejected":
+        await state.clear()
+        await state.update_data(rejection_ad_id=ad_id)
+        await state.set_state(RejectionForm.reason)
+        await callback.message.edit_reply_markup(reply_markup=None)
+        await callback.message.answer(
+            f"⛔ <b>REJECT LISTING #{ad_id}</b>\n\n"
+            "Type a clear reason (5–1000 characters). This exact reason will be sent to the advertiser.",
+            parse_mode="HTML",
+            reply_markup=rejection_cancel_keyboard(),
+        )
+        await callback.answer("Waiting for rejection reason.")
         return
 
     channels = await get_channels(db) if status == "approved" else []
@@ -405,10 +428,73 @@ async def moderate_callback(callback: CallbackQuery, db) -> None:
             await callback.message.answer(
                 f"🎉 Listing #{ad_id} approved and published to {published} channel(s)!"
             )
-    else:
-        await callback.message.answer(f"⛔ Listing #{ad_id} rejected.")
     await callback.message.edit_reply_markup(reply_markup=None)
     await callback.answer("Done!")
+
+
+@router.callback_query(F.data == "adreject:cancel")
+async def cancel_rejection(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await callback.answer("Rejection cancelled.")
+    await callback.message.answer("No change was made to the listing. It is still pending review.")
+
+
+@router.message(RejectionForm.reason, F.text)
+async def submit_rejection_reason(message: Message, state: FSMContext, db) -> None:
+    if not await is_staff(db, message.from_user.id, settings.owner_id_set):
+        await state.clear()
+        await message.answer("⛔ Moderator access required.")
+        return
+    reason = (message.text or "").strip()
+    if reason.startswith("/cancel"):
+        await state.clear()
+        await message.answer("Rejection cancelled. The listing is still pending.")
+        return
+    if len(reason) < 5 or len(reason) > 1000:
+        await message.answer("Please enter a reason between 5 and 1000 characters.")
+        return
+
+    data = await state.get_data()
+    ad_id = data.get("rejection_ad_id")
+    ad = await get_ad(db, ad_id) if ad_id else None
+    if not ad or ad["status"] != "pending":
+        await state.clear()
+        await message.answer("This listing is no longer waiting for review.")
+        return
+
+    changed = await set_ad_status(
+        db, ad_id, "rejected", message.from_user.id, rejection_reason=reason
+    )
+    await state.clear()
+    if not changed:
+        await message.answer("This listing was already reviewed by another moderator.")
+        return
+
+    language = await get_user_language(db, ad["user_id"])
+    if language == "en":
+        notice = (
+            f"⛔ <b>Your Aryashop listing #{ad_id} was not approved.</b>\n\n"
+            f"<b>Reason from the moderation team:</b>\n{escape(reason)}\n\n"
+            "You can edit the listing and submit a new one if it follows the marketplace rules."
+        )
+    else:
+        notice = (
+            f"⛔ <b>آگهی شماره {ad_id} تأیید نشد.</b>\n\n"
+            f"<b>دلیل تیم بررسی:</b>\n{escape(reason)}\n\n"
+            "می‌تونی متن آگهی رو اصلاح کنی و دوباره طبق قوانین ثبتش کنی."
+        )
+    delivered = True
+    try:
+        await message.bot.send_message(ad["user_id"], notice, parse_mode="HTML")
+    except Exception:
+        delivered = False
+
+    if delivered:
+        await message.answer(f"✅ Listing #{ad_id} rejected. The reason was sent to the advertiser.")
+    else:
+        await message.answer(
+            f"✅ Listing #{ad_id} rejected and the reason saved. The advertiser must start the bot to receive private notifications."
+        )
 
 
 @router.message(F.chat.type == "private")
