@@ -5,7 +5,9 @@ A colorful Telegram classifieds bot with manual moderation, multi-channel publis
 ## Features
 
 - Color-coded Telegram inline buttons (primary, success, danger)
-- Persian and English user menu with language selection
+- Persian, English, Turkish, Arabic, German and Russian localized main menu and language selection
+- FastAPI backend for Telegram Mini App with HMAC-verified Telegram initData and short-lived API sessions
+- Initial TypeScript/Vite Mini App shell
 - Listing submission with up to 10 photos, videos, documents, animations, audio or voice files
 - Media previews sent to moderators and media preserved during channel publication
 - Manual approval and rejection with a required reason sent to the advertiser
@@ -44,6 +46,14 @@ Never commit .env, bot tokens, database passwords, Telegram login codes or priva
 ## Telegram UI note
 
 Bot inline buttons support Telegram's predefined blue primary, green success, and red danger styles. Arbitrary glass/gradient fills are not provided by the regular Bot API; those require a separately hosted Telegram Mini App.
+
+## Mini App and API foundation
+
+Docker Compose starts the API on `127.0.0.1:8080` and the static Mini App on `127.0.0.1:8081`. Both bind to localhost intentionally; expose them through an HTTPS reverse proxy. On one HTTPS hostname, route normal web traffic (`/`) to port `8081`, and route `/api/` plus `/health` to port `8080`. Configure the HTTPS Mini App URL in BotFather after the reverse proxy and domain are ready. If frontend and API use different origins, set `MINI_APP_ALLOWED_ORIGINS` to exact HTTPS origins, comma-separated.
+
+The API verifies raw `Telegram.WebApp.initData` with the bot token, rejects data older than 24 hours, and issues a signed one-hour bearer session. The Mini App is currently a starter shell: listing search, favorites, seller profiles and category endpoints are not enabled yet.
+
+The first multilingual phase localizes the main menu, language picker, welcome/help text and Telegram command descriptions. Remaining ad, support and staff workflow strings still need translation before all six languages are complete end-to-end.
 
 ## Project status
 

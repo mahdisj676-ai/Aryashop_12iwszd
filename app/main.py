@@ -12,29 +12,19 @@ from aiogram.types import (
 from app.config import settings
 from app.database import create_pool, ensure_user, expire_due_ads
 from app.handlers import ads, admin, start, support
+from app.i18n import LANGUAGES, t
 
 
 def public_commands(language: str = "en") -> list[BotCommand]:
-    if language == "fa":
-        items = [
-            ("start", "نمایش منوی اصلی"),
-            ("newad", "ثبت آگهی جدید"),
-            ("myads", "مشاهده آگهی‌های من"),
-            ("search", "جست‌وجوی آگهی‌ها"),
-            ("support", "ارتباط با پشتیبانی"),
-            ("language", "تغییر زبان"),
-        ]
-    else:
-        items = [
-            ("start", "Open the main menu"),
-            ("newad", "Create a listing"),
-            ("myads", "View my listings"),
-            ("search", "Search approved listings"),
-            ("support", "Contact Aryashop support"),
-            ("language", "Change interface language"),
-        ]
+    items = [
+        ("start", t(language, "cmd_start")),
+        ("newad", t(language, "cmd_newad")),
+        ("myads", t(language, "cmd_myads")),
+        ("search", t(language, "cmd_search")),
+        ("support", t(language, "cmd_support")),
+        ("language", t(language, "cmd_language")),
+    ]
     return [BotCommand(command=command, description=description) for command, description in items]
-
 
 def staff_commands() -> list[BotCommand]:
     items = [
@@ -59,11 +49,14 @@ async def configure_bot_commands(bot: Bot, db) -> None:
         public_commands("en"),
         scope=BotCommandScopeDefault(),
     )
-    await bot.set_my_commands(
-        public_commands("fa"),
-        scope=BotCommandScopeDefault(),
-        language_code="fa",
-    )
+    for language in LANGUAGES:
+        if language == "en":
+            continue
+        await bot.set_my_commands(
+            public_commands(language),
+            scope=BotCommandScopeDefault(),
+            language_code=language,
+        )
 
     # Staff get a richer command list in Telegram's menu button.
     staff_ids = set(settings.owner_id_set)

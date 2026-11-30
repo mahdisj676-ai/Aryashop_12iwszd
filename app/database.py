@@ -1,6 +1,8 @@
 import json
 import asyncpg
 
+from app.i18n import LANGUAGES
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -124,11 +126,11 @@ async def ensure_user(pool: asyncpg.Pool, user_id: int, username: str | None) ->
 
 async def get_user_language(pool: asyncpg.Pool, user_id: int) -> str:
     value = await pool.fetchval("SELECT language FROM users WHERE user_id = $1", user_id)
-    return value if value in {"fa", "en"} else "fa"
+    return value if value in LANGUAGES else "fa"
 
 
 async def set_user_language(pool: asyncpg.Pool, user_id: int, language: str) -> None:
-    if language not in {"fa", "en"}:
+    if language not in LANGUAGES:
         return
     await pool.execute("UPDATE users SET language = $2 WHERE user_id = $1", user_id, language)
 

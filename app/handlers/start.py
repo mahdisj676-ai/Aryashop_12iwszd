@@ -4,35 +4,22 @@ from aiogram.types import CallbackQuery, Message
 from aiogram.fsm.context import FSMContext
 
 from app.config import settings
-from app.database import (
-    can_manage_channels,
-    is_staff,
-    get_user_language,
-    set_user_language,
-)
-from app.i18n import t
-from app.keyboards import language_keyboard, main_menu, persistent_menu
+from app.database import can_manage_channels, is_staff, get_user_language, set_user_language
+from app.i18n import LANGUAGES, t
+from app.keyboards import language_keyboard, persistent_menu
 
 router = Router()
 
-MENU_BUTTONS = {
-    "🛍 مشاهده آگهی‌ها",
-    "➕ ثبت آگهی",
-    "📦 آگهی‌های من",
-    "🔎 جست‌وجو",
-    "💬 پشتیبانی",
-    "🌐 تغییر زبان",
-    "💎 راهنما و قوانین",
-    "👑 پنل مدیریت",
-    "🛍 Browse listings",
-    "➕ Create listing",
-    "📦 My listings",
-    "🔎 Search",
-    "💬 Support",
-    "🌐 Language",
-    "💎 Help & rules",
-    "👑 Admin panel",
+MENU_ACTIONS = {
+    t(language, key): action
+    for language in LANGUAGES
+    for key, action in (
+        ("browse", "browse"), ("post", "newad"), ("my_ads", "myads"),
+        ("search", "search"), ("support", "support"), ("language", "language"),
+        ("help", "help"), ("admin", "admin"),
+    )
 }
+MENU_BUTTONS = set(MENU_ACTIONS)
 
 
 async def send_home(message: Message, db, user_id: int) -> None:
@@ -43,8 +30,7 @@ async def send_home(message: Message, db, user_id: int) -> None:
     )
     await message.answer(
         f"{t(language, 'welcome')}\n\n<i>{t(language, 'tagline')}</i>",
-        parse_mode="HTML",
-        reply_markup=persistent_menu(is_admin, language),
+        parse_mode="HTML", reply_markup=persistent_menu(is_admin, language),
     )
 
 
@@ -56,51 +42,34 @@ async def start_handler(message: Message, state: FSMContext, db) -> None:
 
 @router.message(F.text.in_(MENU_BUTTONS))
 async def persistent_menu_handler(message: Message, state: FSMContext, db) -> None:
-    """Handle permanent reply-keyboard taps before FSM text handlers in other routers."""
     label = (message.text or "").strip()
+    action = MENU_ACTIONS.get(label)
     await state.clear()
     language = await get_user_language(db, message.from_user.id)
 
-    if label in {"🪄 ثبت آگهی", "➕ ثبت آگهی", "➕ Create listing", "🪄 Create listing"}:
+    if action == "newad":
         from app.handlers.ads import begin_ad
         await begin_ad(message, state, db)
-        return
-
-    if label in {"🛍 مشاهده آگهی‌ها", "🛍 Browse listings"}:
-        from app.handlers.ads import show_latest_ads
-        await show_latest_ads(message, db, language)
-        return
-
-    if label in {"🔎 جست‌وجو", "🔎 Search"}:
-        from app.handlers.ads import begin_search
-        await begin_search(message, state, db)
-        return
-
-    if label in {"📦 آگهی‌های من", "📦 My listings"}:
+    elif action in {"browse", "search"}:
+        from app.handlers.ads import begin_search, show_latest_ads
+        if action == "browse":
+            await show_latest_ads(message, db, language)
+        else:
+            await begin_search(message, state, db)
+    elif action == "myads":
         from app.handlers.ads import send_my_ads
         await send_my_ads(message, message.from_user.id, db)
-        return
-
-    if label in {"💬 پشتیبانی", "💬 Support"}:
+    elif action == "support":
         from app.handlers.support import begin_support
         await begin_support(message, state, language)
-        return
-
-    if label in {"🌐 تغییر زبان", "🌐 Language"}:
+    elif action == "language":
+        await message.answer(t(language, "choose_language"), reply_markup=language_keyboard())
+    elif action == "help":
         await message.answer(
-            t(language, "choose_language"),
-            reply_markup=language_keyboard(),
-        )
-        return
-
-    if label in {"💎 راهنما و قوانین", "💎 Help & rules"}:
-        await message.answer(
-            f"💎 <b>Aryashop · Help & safety</b>\n\n{t(language, 'help_text')}",
+            f"💎 <b>Aryashop · {t(language, 'help')}</b>\n\n{t(language, 'help_text')}",
             parse_mode="HTML",
         )
-        return
-
-    if label in {"👑 پنل مدیریت", "👑 Admin panel"}:
+    elif action == "admin":
         from app.handlers.admin import show_admin_home
         await show_admin_home(message, db, message.from_user.id)
 
@@ -115,20 +84,17 @@ async def language_command(message: Message, db) -> None:
 async def language_menu(callback: CallbackQuery, db) -> None:
     language = await get_user_language(db, callback.from_user.id)
     await callback.answer()
-    await callback.message.answer(
-        t(language, "choose_language"),
-        reply_markup=language_keyboard(),
-    )
+    await callback.message.answer(t(language, "choose_language"), reply_markup=language_keyboard())
 
 
 @router.callback_query(F.data.startswith("lang:"))
 async def choose_language(callback: CallbackQuery, db) -> None:
     language = callback.data.split(":", 1)[1]
-    if language not in {"fa", "en"}:
+    if language not in LANGUAGES:
         await callback.answer("Invalid language.", show_alert=True)
         return
     await set_user_language(db, callback.from_user.id, language)
-    await callback.answer("Language saved.")
+    await callback.answer(t(language, "language_saved"))
     await send_home(callback.message, db, callback.from_user.id)
 
 
@@ -137,9 +103,8 @@ async def help_menu(callback: CallbackQuery, db) -> None:
     language = await get_user_language(db, callback.from_user.id)
     await callback.answer()
     await callback.message.answer(
-        f"💎 <b>Aryashop · Help & safety</b>\n\n{t(language, 'help_text')}",
-        parse_mode="HTML",
-        reply_markup=persistent_menu(False, language),
+        f"💎 <b>Aryashop · {t(language, 'help')}</b>\n\n{t(language, 'help_text')}",
+        parse_mode="HTML", reply_markup=persistent_menu(False, language),
     )
 
 

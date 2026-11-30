@@ -24,6 +24,15 @@ jobs:
           BOT_TOKEN: "123456789:abcdefghijklmnopqrstuvwxyzABCDEFG123456"
           DATABASE_URL: "postgresql://test:test@localhost:5432/test"
         run: pytest -q
+      - name: Build Mini App
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install and build Mini App
+        working-directory: miniapp
+        run: |
+          npm install
+          npm run build
       - name: Compile Python source
         run: python -m compileall -q app tests
       - name: Check installer syntax

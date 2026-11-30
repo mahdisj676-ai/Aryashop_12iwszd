@@ -68,6 +68,14 @@ The interface already has Unicode emoji fallbacks. Optional EMOJI_*_ID settings 
 
 Telegram inline buttons support the built-in primary (blue), success (green), and danger (red) styles. Ordinary bot keyboards do not provide arbitrary glass or gradient fills; a full custom glass UI would require a separately hosted Telegram Mini App.
 
+## Mini App and API foundation
+
+Docker Compose also starts the API on `127.0.0.1:8080` and the Mini App on `127.0.0.1:8081`. The services bind to localhost intentionally. Put an HTTPS reverse proxy in front of them: route `/` to port `8081`, and route `/api/` and `/health` to port `8080` on the same hostname. Configure the HTTPS URL as the Mini App URL in BotFather after the domain and proxy are ready.
+
+If the Mini App uses a separate origin, set `MINI_APP_ALLOWED_ORIGINS` in `.env` to exact HTTPS origins separated by commas. Do not use a wildcard. Telegram initData is verified server-side using the bot token; the API issues a signed one-hour bearer session. Never trust a Telegram user ID supplied only by the browser.
+
+The current Mini App is a starter shell. Listing, favorites, seller profile and category endpoints are not active yet.
+
 ## Operational notes
 
 - The bot must remain an administrator in destination channels to publish; deleting expired posts also requires appropriate channel rights.
