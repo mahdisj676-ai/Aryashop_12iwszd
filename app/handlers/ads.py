@@ -4,20 +4,23 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from app.config import settings
 from app.database import (
     create_ad,
+    create_contact_thread,
     create_report,
     decode_media_items,
     get_ad,
+    get_contact_thread,
     get_staff_ids,
     get_user_ads,
     get_user_language,
+    search_approved_ads,
 )
 from app.i18n import t
-from app.keyboards import main_menu, media_step_keyboard, moderation_keyboard
+from app.keyboards import main_menu, media_step_keyboard, moderation_keyboard, contact_keyboard
 from app.media import send_media_items
 
 router = Router()
@@ -35,6 +38,10 @@ class AdForm(StatesGroup):
     contact = State()
 
 
+class SearchForm(StatesGroup):
+    query = State()
+
+
 async def begin_ad(message: Message, state: FSMContext, db) -> None:
     await state.clear()
     await state.set_state(AdForm.body)
@@ -42,7 +49,7 @@ async def begin_ad(message: Message, state: FSMContext, db) -> None:
     prompt = (
         "🪄 <b>NEW LISTING · 1/3</b>\n\n"
         "✍️ Send your listing text (10–3000 characters).\n"
-        "Add the title, price, location and useful details.\n\n"
+        "Add a title, price, location and useful details.\n\n"
         "🔒 Never include passwords, login codes or private credentials."
         if language == "en" else
         "🪄 <b>ثبت آگهی جدید · مرحله ۱ از ۳</b>\n\n"
@@ -96,15 +103,13 @@ async def ad_body(message: Message, state: FSMContext, db) -> None:
 
     await state.update_data(body=body, media_items=[])
     await state.set_state(AdForm.media)
-    text = (
+    prompt_text = (
         "📸 <b>NEW LISTING · 2/3</b>\n\nSend up to 10 photos, videos, documents, animations or audio files.\nWhen finished, tap <b>Finish media</b>."
         if language == "en" else
         "📸 <b>ثبت آگهی · مرحله ۲ از ۳</b>\n\nتا ۱۰ عکس، ویدئو، فایل، گیف یا فایل صوتی بفرست.\nوقتی تموم شد، روی <b>پایان فایل‌ها</b> بزن."
     )
     prompt = await message.answer(
-        text,
-        parse_mode="HTML",
-        reply_markup=media_step_keyboard(False),
+        prompt_text, parse_mode="HTML", reply_markup=media_step_keyboard(False)
     )
     await state.update_data(media_prompt_message_id=prompt.message_id)
 
@@ -176,7 +181,6 @@ async def proceed_to_contact(callback: CallbackQuery, state: FSMContext, db) -> 
         await callback.message.edit_text(prompt, parse_mode="HTML")
     except Exception:
         await callback.message.answer(prompt, parse_mode="HTML")
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
     await callback.message.answer(
         "Choose an option:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -226,11 +230,7 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
     data = await state.get_data()
     user = event.from_user
     ad_id = await create_ad(
-        db,
-        user.id,
-        data["body"],
-        data.get("media_items", []),
-        contact,
+        db, user.id, data["body"], data.get("media_items", []), contact
     )
     items = data.get("media_items", [])
     await state.clear()
@@ -247,6 +247,7 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
             "آگهی در صف بررسی مدیر قرار گرفت."
         ),
         parse_mode="HTML",
+        reply_markup=main_menu(),
     )
 
     staff_ids = await get_staff_ids(db, settings.owner_id_set)
@@ -264,16 +265,75 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
             continue
 
 
+async def show_search_results(target: Message, db, query: str, language: str) -> None:
+    results = await search_approved_ads(db, query, 5)
+    if not results:
+        await target.answer(
+            "No approved listings matched that search. Try another keyword."
+            if language == "en" else
+            "آگهی تأییدشده‌ای با این عبارت پیدا نشد. یه کلمه دیگه امتحان کن."
+        )
+        return
+    for ad in results:
+        items = decode_media_items(ad)
+        if items:
+            try:
+                await send_media_items(target.bot, target.chat.id, items)
+            except Exception:
+                pass
+        await target.answer(
+            f"🌈 <b>ARYASHOP · #{ad['id']}</b>\n\n{escape(ad['body'][:2500])}\n\n"
+            f"📎 {len(items)} attachment(s)",
+            parse_mode="HTML",
+            reply_markup=contact_keyboard("", ad["id"]),
+        )
+
+
+@router.callback_query(F.data == "menu:search")
+async def search_menu(callback: CallbackQuery, state: FSMContext, db) -> None:
+    language = await get_user_language(db, callback.from_user.id)
+    await state.clear()
+    await state.set_state(SearchForm.query)
+    await callback.answer()
+    await callback.message.answer(
+        "🔎 Send a keyword to search approved listings."
+        if language == "en" else
+        "🔎 یه کلمه برای جست‌وجو بین آگهی‌های تأییدشده بفرست."
+    )
+
+
+@router.message(Command("search"))
+async def search_command(message: Message, state: FSMContext, db) -> None:
+    parts = (message.text or "").split(maxsplit=1)
+    language = await get_user_language(db, message.from_user.id)
+    if len(parts) == 1:
+        await state.clear()
+        await state.set_state(SearchForm.query)
+        await message.answer(
+            "Send a keyword to search." if language == "en" else "کلمه موردنظرت رو برای جست‌وجو بفرست."
+        )
+        return
+    await show_search_results(message, db, parts[1], language)
+
+
+@router.message(SearchForm.query, F.text)
+async def search_query(message: Message, state: FSMContext, db) -> None:
+    language = await get_user_language(db, message.from_user.id)
+    query = message.text.strip()
+    await state.clear()
+    if len(query) < 2:
+        await message.answer("Enter at least 2 characters.")
+        return
+    await show_search_results(message, db, query, language)
+
+
 @router.callback_query(F.data == "menu:myads")
 async def my_ads(callback: CallbackQuery, db) -> None:
     rows = await get_user_ads(db, callback.from_user.id)
     language = await get_user_language(db, callback.from_user.id)
     await callback.answer()
     if not rows:
-        await callback.message.answer(
-            t(language, "no_ads"),
-            reply_markup=main_menu(),
-        )
+        await callback.message.answer(t(language, "no_ads"), reply_markup=main_menu())
         return
     labels = {
         "pending": "🕒 Pending" if language == "en" else "🕒 در انتظار",
@@ -282,7 +342,7 @@ async def my_ads(callback: CallbackQuery, db) -> None:
         "expired": "⌛ Expired" if language == "en" else "⌛ منقضی",
     }
     lines = [
-        f"📦 <b>#{row['id']}</b> · {labels.get(row['status'], row['status'])}\n{row['body'][:100]}"
+        f"📦 <b>#{row['id']}</b> · {labels.get(row['status'], row['status'])}\n{escape(row['body'][:100])}"
         for row in rows
     ]
     title = "YOUR LISTINGS" if language == "en" else "آگهی‌های شما"
@@ -310,10 +370,15 @@ async def contact_advertiser(callback: CallbackQuery, db) -> None:
     sender_name = callback.from_user.username
     sender_label = f"@{sender_name}" if sender_name else f"Telegram user {callback.from_user.id}"
     try:
-        await callback.bot.send_message(
+        inbox = await callback.bot.send_message(
             ad["user_id"],
-            f"💬 A user is interested in your Aryashop listing #{ad_id}.\n"
-            f"Contact: {sender_label}\nReply to this bot message to send a response.",
+            f"💬 <b>New Aryashop inquiry · Listing #{ad_id}</b>\n"
+            f"From: {escape(sender_label)}\n\n"
+            "Reply directly to this message to send your response through Aryashop.",
+            parse_mode="HTML",
+        )
+        await create_contact_thread(
+            db, inbox.message_id, ad_id, ad["user_id"], callback.from_user.id
         )
         await callback.answer("The advertiser has been notified.")
     except Exception:
@@ -321,6 +386,25 @@ async def contact_advertiser(callback: CallbackQuery, db) -> None:
             "The advertiser must start the bot before private contact can be relayed.",
             show_alert=True,
         )
+
+
+@router.message(F.reply_to_message, F.chat.type == "private")
+async def relay_advertiser_reply(message: Message, db) -> None:
+    thread = await get_contact_thread(db, message.reply_to_message.message_id)
+    if not thread or thread["advertiser_id"] != message.from_user.id:
+        return
+    if not message.text or len(message.text) > 3000:
+        await message.answer("Please reply with a text message up to 3000 characters.")
+        return
+    try:
+        await message.bot.send_message(
+            thread["interested_user_id"],
+            f"💬 <b>Advertiser reply · Listing #{thread['ad_id']}</b>\n\n{escape(message.text)}",
+            parse_mode="HTML",
+        )
+        await message.answer("✅ Your reply was delivered through Aryashop.")
+    except Exception:
+        await message.answer("Could not deliver the reply. The other user may have blocked the bot.")
 
 
 @router.callback_query(F.data.startswith("report:ad:"))
@@ -351,7 +435,6 @@ async def report_listing(callback: CallbackQuery, db) -> None:
 
 
 async def event_bot_send_report(bot, staff_id: int, report_id: int, ad_id: int) -> None:
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
     keyboard = InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="🚩 Open reports", callback_data="admin:reports", style="primary")
     ]])
