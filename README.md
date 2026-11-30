@@ -1,57 +1,39 @@
 # Aryashop
 
-A Telegram classifieds bot with manual moderation, multi-channel publishing, advertiser contact options, role-based access control, and Persian/English interface foundations.
+A colorful Telegram classifieds bot with manual moderation, multi-channel publishing, media-rich listings, role-based access, Persian/English menus, reporting, search and advertiser contact relay.
 
-## Project status
+## Features
 
-This repository is being initialized as an MVP foundation. It is not production-ready yet. Complete the roadmap and test with Telegram test accounts and private test channels before public deployment.
-
-## Planned features
-
-- Telegram-first management panel
-- Manual review before publishing
+- Color-coded Telegram inline buttons (primary, success, danger)
+- Persian and English user menu with language selection
+- Listing submission with up to 10 photos, videos, documents, animations, audio or voice files
+- Media previews sent to moderators and media preserved during channel publication
+- Manual approval and rejection
+- Admin dashboard for analytics, queue, channels, team roles, reports and recent listings
 - Multiple destination channels
-- Advertiser contact by public username and bot-mediated relay
-- Seven-day ad expiry
-- Role-based permissions for owners, admins, moderators, and channel managers
-- Media-aware ad submissions
-- Persian and English interface
-- PostgreSQL persistence and Docker deployment
-- Anti-spam, scam reporting, audit logs, and privacy-conscious handling
+- Search approved listings and browse personal listing status
+- Public username or private two-way advertiser contact relay
+- Listing reports and seven-day expiry cleanup
+- PostgreSQL, Docker Compose and an interactive terminal installer
 
-## Security rules
+## Install
 
-- Never ask users for Telegram passwords, login codes, recovery codes, session files, or account tokens.
-- Prohibit listings for stolen accounts, credentials, illicit goods, and scams.
-- Keep private contact details hidden unless the advertiser explicitly chooses to publish them.
-- Require moderator approval before any ad is sent to a channel.
-- Store bot tokens only in environment variables; never commit .env.
+From the server in the repository folder:
 
-## Planned structure
+    bash setup.sh
 
-app/ contains handlers, services, keyboards, configuration, database access, and startup code.
-migrations/ contains database migrations; tests/ contains automated tests.
+Choose [S] Guided setup to configure the bot token, owner ID and database, or use the numbered options in the dashboard. See DEPLOYMENT.md for channel setup and operations.
 
 ## Configuration
 
-Copy .env.example to .env and set BOT_TOKEN and DATABASE_URL. Keep .env private.
+The installer creates .env with mode 600 and generates a random database password. Optional EMOJI_*_ID fields accept valid Telegram custom emoji IDs for private chat buttons. Leave them blank to use the built-in Unicode emoji.
 
-## Roadmap
+Never commit .env, bot tokens, database passwords, Telegram login codes or private credentials.
 
-1. Establish bot startup, configuration, PostgreSQL schema, and Docker deployment.
-2. Implement ad submission, moderation workflow, and safe publishing.
-3. Add multi-channel management, contact relay, expiry scheduler, and RBAC.
-4. Add bilingual strings, audit logging, reporting, rate limits, and automated tests.
-5. Review security, backups, observability, and deployment procedures before production use.
+## Important Telegram UI note
 
-## License
+Bot inline buttons support Telegram's predefined blue primary, green success, and red danger styles. Arbitrary glass/gradient button fills are not provided by the regular Bot API; those require a separately hosted Telegram Mini App.
 
-License to be selected by the repository owner before public distribution.
+## Project status
 
-## Updated Telegram interface
-
-- Color-coded inline buttons use Telegram's supported `primary`, `success`, and `danger` styles.
-- Users can switch between Persian and English from the main menu.
-- Ad submission accepts up to 10 media attachments (photos, videos, documents, animations, audio, and voice).
-- The first release of the admin dashboard includes statistics, pending moderation, channel management, team roles, reports, and recent listings.
-- Optional custom Telegram emoji IDs can be configured with `EMOJI_*_ID` variables. They are not required; Unicode emoji remain as fallbacks.
+This is an MVP and should be tested in private channels before public launch. The FSM currently uses in-memory storage, so incomplete forms are lost on restart. Backups, full audit log, richer editing workflows and integration tests remain future work.
