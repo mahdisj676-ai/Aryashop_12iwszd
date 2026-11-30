@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS ads (
 );
 
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS media_items JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
 
 CREATE TABLE IF NOT EXISTS ad_publications (
     id BIGSERIAL PRIMARY KEY,
@@ -62,6 +63,26 @@ ALTER TABLE contact_threads ALTER COLUMN chat_id SET NOT NULL;
 ALTER TABLE contact_threads DROP CONSTRAINT IF EXISTS contact_threads_pkey;
 ALTER TABLE contact_threads ADD CONSTRAINT contact_threads_pkey PRIMARY KEY(chat_id, inbox_message_id);
 
+CREATE TABLE IF NOT EXISTS support_tickets (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(user_id),
+    initial_message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    assigned_to BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS support_reply_map (
+    chat_id BIGINT NOT NULL,
+    message_id BIGINT NOT NULL,
+    ticket_id BIGINT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL REFERENCES users(user_id),
+    agent_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY(chat_id, message_id)
+);
+
 CREATE TABLE IF NOT EXISTS reports (
     id BIGSERIAL PRIMARY KEY,
     ad_id BIGINT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
@@ -78,6 +99,8 @@ CREATE INDEX IF NOT EXISTS ads_expiry_idx ON ads(expires_at) WHERE status = 'app
 CREATE INDEX IF NOT EXISTS ad_publications_ad_idx ON ad_publications(ad_id);
 CREATE INDEX IF NOT EXISTS reports_status_idx ON reports(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS contact_threads_advertiser_idx ON contact_threads(advertiser_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS support_tickets_status_idx ON support_tickets(status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS support_reply_map_ticket_idx ON support_reply_map(ticket_id);
 """
 
 
@@ -189,7 +212,7 @@ async def get_ad(pool: asyncpg.Pool, ad_id: int):
 async def get_user_ads(pool: asyncpg.Pool, user_id: int, limit: int = 10):
     return await pool.fetch(
         """
-        SELECT id, body, status, created_at, expires_at
+        SELECT id, body, status, rejection_reason, created_at, expires_at
         FROM ads WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2
         """,
         user_id, limit,
@@ -211,7 +234,8 @@ async def get_dashboard_stats(pool: asyncpg.Pool) -> dict:
     users = await pool.fetchval("SELECT COUNT(*) FROM users")
     channels = await pool.fetchval("SELECT COUNT(*) FROM channels WHERE active = TRUE")
     reports = await pool.fetchval("SELECT COUNT(*) FROM reports WHERE status = 'open'")
-    return {**dict(row), "users": users, "channels": channels, "reports": reports}
+    support = await pool.fetchval("SELECT COUNT(*) FROM support_tickets WHERE status = 'open'")
+    return {**dict(row), "users": users, "channels": channels, "reports": reports, "support": support}
 
 
 async def get_pending_ads(pool: asyncpg.Pool, limit: int = 20):
@@ -254,13 +278,22 @@ async def close_report(pool: asyncpg.Pool, report_id: int, status: str = "review
     return result.endswith("1")
 
 
-async def set_ad_status(pool: asyncpg.Pool, ad_id: int, status: str, reviewer_id: int) -> bool:
+async def set_ad_status(
+    pool: asyncpg.Pool,
+    ad_id: int,
+    status: str,
+    reviewer_id: int,
+    rejection_reason: str | None = None,
+) -> bool:
     result = await pool.execute(
         """
-        UPDATE ads SET status = $2, reviewed_by = $3
+        UPDATE ads
+        SET status = $2,
+            reviewed_by = $3,
+            rejection_reason = CASE WHEN $2 = 'rejected' THEN $4 ELSE NULL END
         WHERE id = $1 AND status = 'pending'
         """,
-        ad_id, status, reviewer_id,
+        ad_id, status, reviewer_id, rejection_reason,
     )
     return result.endswith("1")
 
@@ -381,4 +414,91 @@ async def reopen_ad(pool: asyncpg.Pool, ad_id: int) -> None:
     await pool.execute(
         "UPDATE ads SET status = 'pending', reviewed_by = NULL WHERE id = $1 AND status = 'approved'",
         ad_id,
+    )
+
+
+async def create_support_ticket(pool: asyncpg.Pool, user_id: int, message: str) -> int:
+    return await pool.fetchval(
+        """
+        INSERT INTO support_tickets(user_id, initial_message)
+        VALUES($1, $2) RETURNING id
+        """,
+        user_id, message[:3000],
+    )
+
+
+async def get_support_ticket(pool: asyncpg.Pool, ticket_id: int):
+    return await pool.fetchrow(
+        "SELECT * FROM support_tickets WHERE id = $1",
+        ticket_id,
+    )
+
+
+async def list_open_support_tickets(pool: asyncpg.Pool, limit: int = 20):
+    return await pool.fetch(
+        """
+        SELECT t.id, t.user_id, t.initial_message, t.assigned_to,
+               t.created_at, u.username
+        FROM support_tickets t
+        LEFT JOIN users u ON u.user_id = t.user_id
+        WHERE t.status = 'open'
+        ORDER BY t.updated_at DESC
+        LIMIT $1
+        """,
+        limit,
+    )
+
+
+async def assign_support_ticket(pool: asyncpg.Pool, ticket_id: int, agent_id: int) -> bool:
+    result = await pool.execute(
+        """
+        UPDATE support_tickets
+        SET assigned_to = $2, updated_at = NOW()
+        WHERE id = $1 AND status = 'open'
+          AND (assigned_to IS NULL OR assigned_to = $2)
+        """,
+        ticket_id, agent_id,
+    )
+    return result.endswith("1")
+
+
+async def close_support_ticket(pool: asyncpg.Pool, ticket_id: int):
+    return await pool.fetchrow(
+        """
+        UPDATE support_tickets
+        SET status = 'closed', updated_at = NOW()
+        WHERE id = $1 AND status = 'open'
+        RETURNING user_id, assigned_to
+        """,
+        ticket_id,
+    )
+
+
+async def save_support_reply_map(
+    pool: asyncpg.Pool,
+    chat_id: int,
+    message_id: int,
+    ticket_id: int,
+    user_id: int,
+    agent_id: int,
+) -> None:
+    await pool.execute(
+        """
+        INSERT INTO support_reply_map(chat_id, message_id, ticket_id, user_id, agent_id)
+        VALUES($1, $2, $3, $4, $5)
+        ON CONFLICT(chat_id, message_id) DO NOTHING
+        """,
+        chat_id, message_id, ticket_id, user_id, agent_id,
+    )
+
+
+async def get_support_reply_map(pool: asyncpg.Pool, chat_id: int, message_id: int):
+    return await pool.fetchrow(
+        """
+        SELECT m.*, t.status AS ticket_status, t.assigned_to
+        FROM support_reply_map m
+        JOIN support_tickets t ON t.id = m.ticket_id
+        WHERE m.chat_id = $1 AND m.message_id = $2
+        """,
+        chat_id, message_id,
     )
