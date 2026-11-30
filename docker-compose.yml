@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: aryashop
       POSTGRES_USER: aryashop
-      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:?Set_POSTGRES_PASSWORD_in_.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set_POSTGRES_PASSWORD_in_.env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
