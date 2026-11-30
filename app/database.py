@@ -502,3 +502,16 @@ async def get_support_reply_map(pool: asyncpg.Pool, chat_id: int, message_id: in
         """,
         chat_id, message_id,
     )
+
+
+
+async def get_latest_approved_ads(pool: asyncpg.Pool, limit: int = 10):
+    return await pool.fetch(
+        """
+        SELECT * FROM ads
+        WHERE status = 'approved'
+        ORDER BY created_at DESC
+        LIMIT $1
+        """,
+        limit,
+    )
