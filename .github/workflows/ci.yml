@@ -21,8 +21,17 @@ jobs:
       - name: Run tests
         env:
           PYTHONPATH: .
+          BOT_TOKEN: "123456789:abcdefghijklmnopqrstuvwxyzABCDEFG123456"
+          DATABASE_URL: "postgresql://test:test@localhost:5432/test"
         run: pytest -q
       - name: Compile Python source
         run: python -m compileall -q app tests
       - name: Check installer syntax
         run: bash -n setup.sh
+      - name: Import bot modules and validate keyboards
+        env:
+          PYTHONPATH: .
+          BOT_TOKEN: "123456789:abcdefghijklmnopqrstuvwxyzABCDEFG123456"
+          DATABASE_URL: "postgresql://test:test@localhost:5432/test"
+        run: |
+          python -c "from app.handlers import ads, admin, start; from app.keyboards import main_menu, admin_dashboard; main_menu(True, 'en'); admin_dashboard(); print('Bot modules and keyboards loaded successfully')"
