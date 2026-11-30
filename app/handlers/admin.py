@@ -4,7 +4,14 @@ from aiogram.types import CallbackQuery, Message
 
 from app.config import settings
 from app.database import (
-    add_channel, get_ad, get_channels, is_staff, set_ad_status, set_role
+    add_channel,
+    can_manage_channels,
+    get_ad,
+    get_channels,
+    is_staff,
+    record_publication,
+    set_ad_status,
+    set_role,
 )
 
 router = Router()
@@ -13,7 +20,11 @@ ALLOWED_ROLES = {"admin", "moderator", "channel_manager", "user"}
 
 @router.message(Command("help_admin"))
 async def help_admin(message: Message, db) -> None:
-    if not await is_staff(db, message.from_user.id, settings.owner_id_set):
+    staff = await is_staff(db, message.from_user.id, settings.owner_id_set)
+    channel_manager = await can_manage_channels(
+        db, message.from_user.id, settings.owner_id_set
+    )
+    if not staff and not channel_manager:
         await message.answer("این بخش مخصوص مدیران است.")
         return
     await message.answer(
@@ -25,7 +36,7 @@ async def help_admin(message: Message, db) -> None:
 
 @router.message(Command("addchannel"))
 async def add_channel_handler(message: Message, db) -> None:
-    if not await is_staff(db, message.from_user.id, settings.owner_id_set):
+    if not await can_manage_channels(db, message.from_user.id, settings.owner_id_set):
         await message.answer("دسترسی کافی نداری.")
         return
     parts = (message.text or "").split(maxsplit=1)
@@ -117,19 +128,34 @@ async def moderate_callback(callback: CallbackQuery, db) -> None:
 
     if status == "approved":
         from html import escape
-        text = escape(ad["body"])
+
+        post_text = escape(ad["body"])
         if ad["public_contact"]:
-            text += "\n\nتماس: " + escape(ad["public_contact"])
-        text += f"\n\nشناسه آگهی: #{ad_id}"
+            post_text += "\n\nتماس: " + escape(ad["public_contact"])
+        post_text += f"\n\nشناسه آگهی: #{ad_id}"
+
         for channel in channels:
+            channel_id = channel["channel_id"]
             try:
-                channel_id = channel["channel_id"]
                 if ad["media_type"] == "photo":
-                    await callback.bot.send_photo(channel_id, ad["media_file_id"], caption=text)
+                    media_message = await callback.bot.send_photo(
+                        channel_id, ad["media_file_id"]
+                    )
+                    await record_publication(
+                        db, ad_id, channel_id, media_message.message_id
+                    )
                 elif ad["media_type"] == "video":
-                    await callback.bot.send_video(channel_id, ad["media_file_id"], caption=text)
-                else:
-                    await callback.bot.send_message(channel_id, text)
+                    media_message = await callback.bot.send_video(
+                        channel_id, ad["media_file_id"]
+                    )
+                    await record_publication(
+                        db, ad_id, channel_id, media_message.message_id
+                    )
+
+                text_message = await callback.bot.send_message(channel_id, post_text)
+                await record_publication(
+                    db, ad_id, channel_id, text_message.message_id
+                )
             except Exception:
                 continue
 
