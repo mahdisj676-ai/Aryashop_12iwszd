@@ -23,7 +23,10 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
                 _button("📦 My listings", "menu:myads", "primary", settings.emoji_ads_id),
                 _button("🌐 Language", "menu:language"),
             ],
-            [_button("💎 Help & rules", "menu:help", "success", settings.emoji_help_id)],
+            [
+                _button("💬 Support", "menu:support", "success"),
+                _button("💎 Help & rules", "menu:help", "primary", settings.emoji_help_id),
+            ],
         ]
         if is_admin:
             rows.append([_button("👑 Admin dashboard", "admin:home", "success", settings.emoji_admin_id)])
@@ -31,13 +34,16 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
         rows = [
             [
                 _button("🪄 ثبت آگهی", "menu:newad", "primary", settings.emoji_add_id),
-                _button("🔎 جست‌وجو", "menu:search", "primary"),
+                _button("🔎 جست‌وجو", "menu:search", "primary", settings.emoji_home_id),
             ],
             [
                 _button("📦 آگهی‌های من", "menu:myads", "primary", settings.emoji_ads_id),
                 _button("🌐 تغییر زبان", "menu:language"),
             ],
-            [_button("💎 راهنما و قوانین", "menu:help", "success", settings.emoji_help_id)],
+            [
+                _button("💬 پشتیبانی", "menu:support", "success"),
+                _button("💎 راهنما و قوانین", "menu:help", "primary", settings.emoji_help_id),
+            ],
         ]
         if is_admin:
             rows.append([_button("👑 پنل مدیریت", "admin:home", "success", settings.emoji_admin_id)])
@@ -49,11 +55,17 @@ def moderation_keyboard(ad_id: int) -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 _button("✅ Approve", f"ad:approve:{ad_id}", "success"),
-                _button("⛔ Reject", f"ad:reject:{ad_id}", "danger"),
+                _button("⛔ Reject with reason", f"ad:reject:{ad_id}", "danger"),
             ],
             [_button("🚩 Report queue", "admin:reports", "primary")],
         ]
     )
+
+
+def rejection_cancel_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [_button("✖️ Cancel rejection", "adreject:cancel", "danger")]
+    ])
 
 
 def media_step_keyboard(has_media: bool = False, language: str = "fa"):
@@ -105,14 +117,17 @@ def admin_dashboard():
             _button("🕒 Pending ads", "admin:pending", "success"),
         ],
         [
+            _button("💬 Support inbox", "admin:support", "success"),
+            _button("🚩 Reports", "admin:reports", "danger"),
+        ],
+        [
             _button("📣 Channels", "admin:channels", "primary"),
             _button("🛡️ Team & roles", "admin:team", "primary"),
         ],
         [
-            _button("🚩 Reports", "admin:reports", "danger"),
             _button("🧾 Recent ads", "admin:recent", "primary"),
+            _button("🔄 Refresh", "admin:home", "success"),
         ],
-        [_button("🔄 Refresh", "admin:home", "success")],
     ])
 
 
@@ -122,6 +137,20 @@ def report_keyboard(report_id: int):
             _button("✅ Reviewed", f"report:close:{report_id}", "success"),
             _button("🗑 Dismiss", f"report:dismiss:{report_id}", "danger"),
         ]
+    ])
+
+
+def support_ticket_keyboard(ticket_id: int):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            _button("✅ Close ticket", f"support:close:{ticket_id}", "success"),
+        ]
+    ])
+
+
+def support_cancel_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [_button("✖️ Cancel", "support:cancel", "danger")]
     ])
 
 
