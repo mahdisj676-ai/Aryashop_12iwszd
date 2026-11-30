@@ -241,11 +241,15 @@ async def get_dashboard_stats(pool: asyncpg.Pool) -> dict:
     return {**dict(row), "users": users, "channels": channels, "reports": reports, "support": support}
 
 
-async def get_pending_ads(pool: asyncpg.Pool, limit: int = 20):
+async def get_pending_ads(pool: asyncpg.Pool, limit: int = 20, offset: int = 0):
     return await pool.fetch(
-        "SELECT * FROM ads WHERE status = 'pending' ORDER BY created_at ASC LIMIT $1",
-        limit,
+        "SELECT * FROM ads WHERE status = 'pending' ORDER BY created_at ASC LIMIT $1 OFFSET $2",
+        limit, offset,
     )
+
+
+async def count_pending_ads(pool: asyncpg.Pool) -> int:
+    return await pool.fetchval("SELECT COUNT(*) FROM ads WHERE status = 'pending'")
 
 
 async def get_open_reports(pool: asyncpg.Pool, limit: int = 20):
@@ -508,13 +512,17 @@ async def get_support_reply_map(pool: asyncpg.Pool, chat_id: int, message_id: in
 
 
 
-async def get_latest_approved_ads(pool: asyncpg.Pool, limit: int = 10):
+async def get_latest_approved_ads(pool: asyncpg.Pool, limit: int = 1, offset: int = 0):
     return await pool.fetch(
         """
         SELECT * FROM ads
         WHERE status = 'approved'
         ORDER BY created_at DESC
-        LIMIT $1
+        LIMIT $1 OFFSET $2
         """,
-        limit,
+        limit, offset,
     )
+
+
+async def count_approved_ads(pool: asyncpg.Pool) -> int:
+    return await pool.fetchval("SELECT COUNT(*) FROM ads WHERE status = 'approved'")
