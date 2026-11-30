@@ -65,3 +65,8 @@ From the project directory, run:
     bash setup.sh
 
 The wizard checks Docker, securely asks for the bot token and owner ID, generates a database password, writes a private .env, builds the containers, and displays service status. The bot token is entered in the server terminal and should never be pasted into a chat.
+
+
+## Telegram UI customization
+
+The bot uses Telegram's supported button styles: blue primary, green success, and red danger. Telegram does not expose arbitrary glass or gradient fills to ordinary bot inline keyboards. Optional `EMOJI_*_ID` values may be set to valid custom emoji IDs if the bot owner meets Telegram's eligibility requirements; otherwise built-in Unicode emoji are used.
