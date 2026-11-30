@@ -9,14 +9,15 @@ async def send_media_items(
 ) -> list[int]:
     """Send stored Telegram media and return every successful message ID."""
     sent_ids: list[int] = []
-    for index, item in enumerate(items):
+    caption_pending = caption
+    for item in items:
         kind = item.get("type")
         file_id = item.get("file_id")
         if not kind or not file_id:
             continue
         extra = {}
-        if index == 0 and caption:
-            extra = {"caption": caption, "parse_mode": "HTML"}
+        if caption_pending:
+            extra = {"caption": caption_pending, "parse_mode": "HTML"}
         try:
             if kind == "photo":
                 sent = await bot.send_photo(chat_id, file_id, **extra)
@@ -33,6 +34,7 @@ async def send_media_items(
             else:
                 continue
             sent_ids.append(sent.message_id)
+            caption_pending = None
         except Exception:
             # Continue with other attachments; callers can still publish the listing text.
             continue
