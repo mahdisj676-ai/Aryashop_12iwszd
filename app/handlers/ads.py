@@ -1,3 +1,5 @@
+from html import escape
+
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -233,7 +235,8 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
     items = data.get("media_items", [])
     await state.clear()
     language = await get_user_language(db, user.id)
-    await event.message.answer(
+    target_message = event.message if isinstance(event, CallbackQuery) else event
+    await target_message.answer(
         (
             f"🎉 <b>Listing #{ad_id} submitted!</b>\n"
             f"🖼 Media files: {len(items)}\n"
@@ -253,7 +256,7 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
                 await send_media_items(event.bot, staff_id, items)
             await event.bot.send_message(
                 staff_id,
-                f"🆕 <b>New listing #{ad_id}</b>\n\n{data['body'][:3000]}\n\nMedia: {len(items)}",
+                f"🆕 <b>New listing #{ad_id}</b>\n\n{escape(data['body'][:3000])}\n\nMedia: {len(items)}",
                 parse_mode="HTML",
                 reply_markup=moderation_keyboard(ad_id),
             )
