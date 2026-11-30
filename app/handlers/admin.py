@@ -4,7 +4,7 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from app.config import settings
 from app.database import (
@@ -17,6 +17,7 @@ from app.database import (
     get_dashboard_stats,
     get_open_reports,
     get_pending_ads,
+    count_pending_ads,
     get_user_language,
     is_staff,
     list_team,
@@ -111,22 +112,46 @@ async def admin_stats(callback: CallbackQuery, db) -> None:
     await callback.message.answer(text, parse_mode="HTML", reply_markup=admin_dashboard())
 
 
-async def send_admin_ad_preview(bot, staff_id: int, ad) -> None:
+def admin_pending_keyboard(ad_id: int, page: int, total: int, media_count: int):
+    rows = []
+    if media_count:
+        rows.append([InlineKeyboardButton(text="📎 Preview media", callback_data=f"admin:admedia:{ad_id}")])
+    rows.extend(moderation_keyboard(ad_id).inline_keyboard)
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="⬅️ Previous", callback_data=f"admin:pending:{page-1}"))
+    nav.append(InlineKeyboardButton(text=f"{page+1}/{max(total,1)}", callback_data="admin:pending:noop"))
+    if page + 1 < total:
+        nav.append(InlineKeyboardButton(text="Next ➡️", callback_data=f"admin:pending:{page+1}"))
+    rows.append(nav)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def render_admin_pending(target: Message, db, page: int = 0, edit: bool = False):
+    total = await count_pending_ads(db)
+    if total == 0:
+        text = "🎉 The review queue is clear!"
+        if edit:
+            await target.edit_text(text, reply_markup=admin_dashboard())
+        else:
+            await target.answer(text, reply_markup=admin_dashboard())
+        return
+    page = max(0, min(page, total - 1))
+    rows = await get_pending_ads(db, 1, page)
+    ad = rows[0]
     items = decode_media_items(ad)
-    if items:
-        try:
-            await send_media_items(bot, staff_id, items)
-        except Exception:
-            await bot.send_message(staff_id, "⚠️ Some media files could not be previewed.")
-    await bot.send_message(
-        staff_id,
-        f"🆕 <b>LISTING #{ad['id']}</b>\n\n{escape(ad['body'])}\n\n"
+    text = (
+        f"🕒 <b>PENDING LISTING · {page+1}/{total}</b>\n\n"
+        f"🆕 <b>#{ad['id']}</b>\n{escape(ad['body'][:3000])}\n\n"
         f"📎 Attachments: <b>{len(items)}</b>\n"
         f"👤 Advertiser ID: <code>{ad['user_id']}</code>\n"
-        f"☎️ Public contact: {escape(ad['public_contact'] or 'Not provided')}",
-        parse_mode="HTML",
-        reply_markup=moderation_keyboard(ad["id"]),
+        f"☎️ Public contact: {escape(ad['public_contact'] or 'Not provided')}"
     )
+    markup = admin_pending_keyboard(ad["id"], page, total, len(items))
+    if edit:
+        await target.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    else:
+        await target.answer(text, parse_mode="HTML", reply_markup=markup)
 
 
 @router.callback_query(F.data == "admin:pending")
@@ -134,14 +159,47 @@ async def admin_pending(callback: CallbackQuery, db) -> None:
     if not await is_staff(db, callback.from_user.id, settings.owner_id_set):
         await callback.answer("Moderator access required.", show_alert=True)
         return
-    rows = await get_pending_ads(db, 15)
     await callback.answer()
-    if not rows:
-        await callback.message.answer("🎉 The review queue is clear!", reply_markup=admin_dashboard())
+    await render_admin_pending(callback.message, db)
+
+
+@router.callback_query(F.data.startswith("admin:pending:"))
+async def admin_pending_page(callback: CallbackQuery, db) -> None:
+    if not await is_staff(db, callback.from_user.id, settings.owner_id_set):
+        await callback.answer("Moderator access required.", show_alert=True)
         return
-    await callback.message.answer(f"🕒 <b>{len(rows)} pending listing(s)</b>", parse_mode="HTML")
-    for ad in rows:
-        await send_admin_ad_preview(callback.bot, callback.from_user.id, ad)
+    if callback.data.endswith(":noop"):
+        await callback.answer()
+        return
+    try:
+        page = int(callback.data.rsplit(":", 1)[1])
+    except ValueError:
+        await callback.answer("Invalid page.", show_alert=True)
+        return
+    await callback.answer()
+    await render_admin_pending(callback.message, db, page, edit=True)
+
+
+@router.callback_query(F.data.startswith("admin:admedia:"))
+async def admin_ad_media(callback: CallbackQuery, db):
+    if not await is_staff(db, callback.from_user.id, settings.owner_id_set):
+        await callback.answer("Moderator access required.", show_alert=True)
+        return
+    try:
+        ad_id = int(callback.data.rsplit(":", 1)[1])
+    except ValueError:
+        await callback.answer("Invalid listing.", show_alert=True)
+        return
+    ad = await get_ad(db, ad_id)
+    if not ad:
+        await callback.answer("Listing not found.", show_alert=True)
+        return
+    items = decode_media_items(ad)
+    if not items:
+        await callback.answer("No attachments.", show_alert=True)
+        return
+    await callback.answer()
+    await send_media_items(callback.bot, callback.message.chat.id, items)
 
 
 @router.message(Command("pending"))
@@ -149,12 +207,7 @@ async def pending_command(message: Message, db) -> None:
     if not await is_staff(db, message.from_user.id, settings.owner_id_set):
         await message.answer("⛔ Moderator access required.")
         return
-    rows = await get_pending_ads(db, 15)
-    if not rows:
-        await message.answer("🎉 The review queue is clear!")
-        return
-    for ad in rows:
-        await send_admin_ad_preview(message.bot, message.from_user.id, ad)
+    await render_admin_pending(message, db)
 
 
 @router.callback_query(F.data == "admin:channels")
