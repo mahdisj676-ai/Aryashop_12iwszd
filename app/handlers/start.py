@@ -24,7 +24,7 @@ async def send_home(message: Message, db, user_id: int) -> None:
     await message.answer(
         f"{t(language, 'welcome')}\n\n<i>{t(language, 'tagline')}</i>",
         parse_mode="HTML",
-        reply_markup=main_menu(is_admin),
+        reply_markup=main_menu(is_admin, language),
     )
 
 
@@ -67,7 +67,7 @@ async def help_menu(callback: CallbackQuery, db) -> None:
     await callback.message.answer(
         f"💎 <b>Aryashop · Help & safety</b>\n\n{t(language, 'help_text')}",
         parse_mode="HTML",
-        reply_markup=main_menu(),
+        reply_markup=main_menu(False, language),
     )
 
 
