@@ -114,6 +114,10 @@ async def ad_body(message: Message, state: FSMContext, db) -> None:
     await state.update_data(media_prompt_message_id=prompt.message_id)
 
 
+@router.message(AdForm.media, F.text)
+async def media_text_hint(message: Message) -> None:
+    await message.answer("📎 Send a photo, video, document, animation or audio file, then tap Finish media. Use /cancel to stop.")
+
 @router.message(AdForm.media, F.photo | F.video | F.document | F.animation | F.audio | F.voice)
 async def ad_media(message: Message, state: FSMContext, db) -> None:
     data = await state.get_data()
