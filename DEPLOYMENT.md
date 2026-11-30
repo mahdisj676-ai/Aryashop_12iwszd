@@ -56,3 +56,12 @@ Moderators and admins can review ads. Owners, admins, and channel managers can a
 - The ad editor, channel removal UI, reports, audit dashboard, Redis-backed FSM, backups, and full automated integration tests are not implemented.
 - If the bot loses delete-message rights in a channel, expiry cleanup cannot remove that channel post.
 - Review and deployment in a private test environment are required before public use.
+
+
+## Interactive colored installer
+
+From the project directory, run:
+
+    bash setup.sh
+
+The wizard checks Docker, securely asks for the bot token and owner ID, generates a database password, writes a private .env, builds the containers, and displays service status. The bot token is entered in the server terminal and should never be pasted into a chat.
