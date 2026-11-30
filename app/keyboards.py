@@ -12,22 +12,35 @@ def _button(text: str, callback: str, style: str | None = None, emoji_id: str | 
     return InlineKeyboardButton(**kwargs)
 
 
-def main_menu(is_admin: bool = False) -> InlineKeyboardMarkup:
-    rows = [
-        [
-            _button("🪄 Create listing", "menu:newad", "primary", settings.emoji_add_id),
-            _button("🔎 Explore", "menu:search", "primary"),
-        ],
-        [
-            _button("📦 My listings", "menu:myads", "primary", settings.emoji_ads_id),
-            _button("🌐 Language", "menu:language"),
-        ],
-        [
-            _button("💎 Help & rules", "menu:help", "success", settings.emoji_help_id),
-        ],
-    ]
-    if is_admin:
-        rows.append([_button("👑 Admin dashboard", "admin:home", "success", settings.emoji_admin_id)])
+def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMarkup:
+    if language == "en":
+        rows = [
+            [
+                _button("🪄 Create listing", "menu:newad", "primary", settings.emoji_add_id),
+                _button("🔎 Explore", "menu:search", "primary"),
+            ],
+            [
+                _button("📦 My listings", "menu:myads", "primary", settings.emoji_ads_id),
+                _button("🌐 Language", "menu:language"),
+            ],
+            [_button("💎 Help & rules", "menu:help", "success", settings.emoji_help_id)],
+        ]
+        if is_admin:
+            rows.append([_button("👑 Admin dashboard", "admin:home", "success", settings.emoji_admin_id)])
+    else:
+        rows = [
+            [
+                _button("🪄 ثبت آگهی", "menu:newad", "primary", settings.emoji_add_id),
+                _button("🔎 جست‌وجو", "menu:search", "primary"),
+            ],
+            [
+                _button("📦 آگهی‌های من", "menu:myads", "primary", settings.emoji_ads_id),
+                _button("🌐 تغییر زبان", "menu:language"),
+            ],
+            [_button("💎 راهنما و قوانین", "menu:help", "success", settings.emoji_help_id)],
+        ]
+        if is_admin:
+            rows.append([_button("👑 پنل مدیریت", "admin:home", "success", settings.emoji_admin_id)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -43,15 +56,23 @@ def moderation_keyboard(ad_id: int) -> InlineKeyboardMarkup:
     )
 
 
-def media_step_keyboard(has_media: bool = False):
+def media_step_keyboard(has_media: bool = False, language: str = "fa"):
+    if language == "en":
+        done_text = "✅ Finish media"
+        skip_text = "⏭ Continue without media"
+        cancel_text = "✖️ Cancel"
+    else:
+        done_text = "✅ پایان فایل‌ها"
+        skip_text = "⏭ بدون فایل ادامه بده"
+        cancel_text = "✖️ لغو"
     if has_media:
         return InlineKeyboardMarkup(inline_keyboard=[
-            [_button("✅ Finish media", "admedia:done", "success")],
-            [_button("✖️ Cancel", "admedia:cancel", "danger")],
+            [_button(done_text, "admedia:done", "success")],
+            [_button(cancel_text, "admedia:cancel", "danger")],
         ])
     return InlineKeyboardMarkup(inline_keyboard=[
-        [_button("⏭ Continue without media", "admedia:skip", "primary")],
-        [_button("✖️ Cancel", "admedia:cancel", "danger")],
+        [_button(skip_text, "admedia:skip", "primary")],
+        [_button(cancel_text, "admedia:cancel", "danger")],
     ])
 
 
@@ -64,10 +85,16 @@ def language_keyboard():
     ])
 
 
-def contact_keyboard(bot_username: str, ad_id: int):
+def contact_keyboard(bot_username: str, ad_id: int, language: str = "en"):
+    if language == "fa":
+        contact_text = "💬 ارتباط با آگهی‌دهنده"
+        report_text = "🚩 گزارش آگهی"
+    else:
+        contact_text = "💬 Contact advertiser"
+        report_text = "🚩 Report listing"
     return InlineKeyboardMarkup(inline_keyboard=[
-        [_button("💬 Contact advertiser", f"contact:ad:{ad_id}", "primary")],
-        [_button("🚩 Report listing", f"report:ad:{ad_id}", "danger")],
+        [_button(contact_text, f"contact:ad:{ad_id}", "primary")],
+        [_button(report_text, f"report:ad:{ad_id}", "danger")],
     ])
 
 
