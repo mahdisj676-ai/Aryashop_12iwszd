@@ -70,3 +70,10 @@ def test_admin_and_moderation_keyboards_build():
     assert all_inline_buttons(rejection_cancel_keyboard())
     assert all_inline_buttons(support_cancel_keyboard())
     assert all_inline_buttons(support_ticket_keyboard(21))
+
+
+
+def test_persistent_menu_layout_is_compact_for_mobile():
+    markup = persistent_menu(is_admin=True, language="fa")
+    row_sizes = [len(row) for row in markup.keyboard]
+    assert row_sizes == [1, 2, 2, 2, 1]
