@@ -352,10 +352,14 @@ async def my_ads(callback: CallbackQuery, db) -> None:
         "rejected": "⛔ Rejected" if language == "en" else "⛔ ردشده",
         "expired": "⌛ Expired" if language == "en" else "⌛ منقضی",
     }
-    lines = [
-        f"📦 <b>#{row['id']}</b> · {labels.get(row['status'], row['status'])}\n{escape(row['body'][:100])}"
-        for row in rows
-    ]
+    lines = []
+    for row in rows:
+        lines.append(
+            f"📦 <b>#{row['id']}</b> · {labels.get(row['status'], row['status'])}\n"
+            f"{escape(row['body'][:100])}"
+        )
+        if row["status"] == "rejected" and row.get("rejection_reason"):
+            lines.append(f"   📝 <b>Reason:</b> {escape(row['rejection_reason'][:500])}")
     title = "YOUR LISTINGS" if language == "en" else "آگهی‌های شما"
     await callback.message.answer(
         f"✨ <b>{title}</b>\n\n" + "\n\n".join(lines),
@@ -405,6 +409,8 @@ async def relay_advertiser_reply(message: Message, db) -> None:
         db, message.chat.id, message.reply_to_message.message_id
     )
     if not thread:
+        from app.handlers.support import relay_support_reply
+        await relay_support_reply(message, db)
         return
     sender_id = message.from_user.id
     if sender_id == thread["advertiser_id"]:
