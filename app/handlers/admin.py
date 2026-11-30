@@ -127,11 +127,9 @@ async def moderate_callback(callback: CallbackQuery, db) -> None:
         return
 
     if status == "approved":
-        from html import escape
-
-        post_text = escape(ad["body"])
+        post_text = ad["body"]
         if ad["public_contact"]:
-            post_text += "\n\nتماس: " + escape(ad["public_contact"])
+            post_text += "\n\nتماس: " + ad["public_contact"]
         post_text += f"\n\nشناسه آگهی: #{ad_id}"
 
         for channel in channels:
