@@ -164,8 +164,13 @@ def decode_media_items(ad) -> list[dict]:
                 raw = []
         if isinstance(raw, list) and raw:
             return raw
-    if ad.get("media_type") and ad.get("media_file_id"):
-        return [{"type": ad["media_type"], "file_id": ad["media_file_id"]}]
+    try:
+        legacy_type = ad["media_type"]
+        legacy_file_id = ad["media_file_id"]
+    except (KeyError, TypeError):
+        legacy_type = legacy_file_id = None
+    if legacy_type and legacy_file_id:
+        return [{"type": legacy_type, "file_id": legacy_file_id}]
     return []
 
 
