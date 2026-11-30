@@ -18,3 +18,5 @@ jobs:
           python-version: "3.12"
       - name: Compile Python source
         run: python -m compileall -q app
+      - name: Check installer syntax
+        run: bash -n setup.sh
