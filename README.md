@@ -47,3 +47,11 @@ Copy .env.example to .env and set BOT_TOKEN and DATABASE_URL. Keep .env private.
 ## License
 
 License to be selected by the repository owner before public distribution.
+
+## Updated Telegram interface
+
+- Color-coded inline buttons use Telegram's supported `primary`, `success`, and `danger` styles.
+- Users can switch between Persian and English from the main menu.
+- Ad submission accepts up to 10 media attachments (photos, videos, documents, animations, audio, and voice).
+- The first release of the admin dashboard includes statistics, pending moderation, channel management, team roles, reports, and recent listings.
+- Optional custom Telegram emoji IDs can be configured with `EMOJI_*_ID` variables. They are not required; Unicode emoji remain as fallbacks.
