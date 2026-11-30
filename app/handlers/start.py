@@ -49,7 +49,8 @@ async def send_home(message: Message, db, user_id: int) -> None:
 
 
 @router.message(CommandStart())
-async def start_handler(message: Message, db) -> None:
+async def start_handler(message: Message, state: FSMContext, db) -> None:
+    await state.clear()
     await send_home(message, db, message.from_user.id)
 
 
