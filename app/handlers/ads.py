@@ -20,6 +20,7 @@ from app.database import (
     get_staff_ids,
     get_user_ads,
     get_user_language,
+    ensure_user,
     search_approved_ads,
 )
 from app.i18n import t
@@ -63,6 +64,7 @@ class SearchForm(StatesGroup):
 
 
 async def begin_ad(message: Message, state: FSMContext, db) -> None:
+    await ensure_user(db, message.from_user.id, message.from_user.username)
     await state.clear()
     await state.set_state(AdForm.body)
     language = await get_user_language(db, message.from_user.id)
@@ -270,6 +272,7 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
     try:
         if not data.get("body"):
             raise ValueError("The listing form has no saved body")
+        await ensure_user(db, user.id, user.username)
         language = await get_user_language(db, user.id)
         ad_id = await create_ad(
             db, user.id, data["body"], data.get("media_items", []), contact
