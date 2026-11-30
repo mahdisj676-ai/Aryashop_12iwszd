@@ -77,7 +77,7 @@ async def cancel_ad(message: Message, state: FSMContext, db) -> None:
     language = await get_user_language(db, message.from_user.id)
     await message.answer(
         "Operation cancelled. 💫" if language == "en" else "عملیات لغو شد. 💫",
-        reply_markup=main_menu(),
+        reply_markup=main_menu(False, language),
     )
 
 
@@ -123,7 +123,12 @@ async def ad_media(message: Message, state: FSMContext, db) -> None:
     data = await state.get_data()
     items = list(data.get("media_items", []))
     if len(items) >= MAX_MEDIA_ITEMS:
-        await message.answer("Media limit reached (10 files). Tap Finish media.")
+        language = await get_user_language(db, message.from_user.id)
+        await message.answer(
+            "Media limit reached (10 files). Tap Finish media."
+            if language == "en" else
+            "به سقف ۱۰ فایل رسیدی؛ برای ادامه روی «پایان فایل‌ها» بزن."
+        )
         return
 
     if message.photo:
@@ -185,11 +190,13 @@ async def proceed_to_contact(callback: CallbackQuery, state: FSMContext, db) -> 
         await callback.message.edit_text(prompt, parse_mode="HTML")
     except Exception:
         await callback.message.answer(prompt, parse_mode="HTML")
+    skip_text = "⏭ Skip contact" if language == "en" else "⏭ بدون راه ارتباطی"
+    cancel_text = "✖️ Cancel" if language == "en" else "✖️ لغو"
     await callback.message.answer(
-        "Choose an option:",
+        "Choose an option:" if language == "en" else "یکی از گزینه‌ها رو انتخاب کن:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="⏭ Skip contact", callback_data="adcontact:skip", style="primary")],
-            [InlineKeyboardButton(text="✖️ Cancel", callback_data="admedia:cancel", style="danger")],
+            [InlineKeyboardButton(text=skip_text, callback_data="adcontact:skip", style="primary")],
+            [InlineKeyboardButton(text=cancel_text, callback_data="admedia:cancel", style="danger")],
         ]),
     )
     await callback.answer()
@@ -382,7 +389,7 @@ async def contact_advertiser(callback: CallbackQuery, db) -> None:
             parse_mode="HTML",
         )
         await create_contact_thread(
-            db, inbox.message_id, ad_id, ad["user_id"], callback.from_user.id
+            db, ad["user_id"], inbox.message_id, ad_id, ad["user_id"], callback.from_user.id
         )
         await callback.answer("The advertiser has been notified.")
     except Exception:
@@ -394,17 +401,32 @@ async def contact_advertiser(callback: CallbackQuery, db) -> None:
 
 @router.message(F.reply_to_message, F.chat.type == "private")
 async def relay_advertiser_reply(message: Message, db) -> None:
-    thread = await get_contact_thread(db, message.reply_to_message.message_id)
-    if not thread or thread["advertiser_id"] != message.from_user.id:
+    thread = await get_contact_thread(
+        db, message.chat.id, message.reply_to_message.message_id
+    )
+    if not thread:
+        return
+    sender_id = message.from_user.id
+    if sender_id == thread["advertiser_id"]:
+        recipient_id = thread["interested_user_id"]
+        recipient_label = "Advertiser reply"
+    elif sender_id == thread["interested_user_id"]:
+        recipient_id = thread["advertiser_id"]
+        recipient_label = "Listing inquiry"
+    else:
         return
     if not message.text or len(message.text) > 3000:
         await message.answer("Please reply with a text message up to 3000 characters.")
         return
     try:
-        await message.bot.send_message(
-            thread["interested_user_id"],
-            f"💬 <b>Advertiser reply · Listing #{thread['ad_id']}</b>\n\n{escape(message.text)}",
+        forwarded = await message.bot.send_message(
+            recipient_id,
+            f"💬 <b>{recipient_label} · Listing #{thread['ad_id']}</b>\\n\\n{escape(message.text)}",
             parse_mode="HTML",
+        )
+        await create_contact_thread(
+            db, recipient_id, forwarded.message_id, thread["ad_id"],
+            thread["advertiser_id"], thread["interested_user_id"],
         )
         await message.answer("✅ Your reply was delivered through Aryashop.")
     except Exception:
