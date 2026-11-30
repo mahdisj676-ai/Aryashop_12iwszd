@@ -276,6 +276,18 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
             continue
 
 
+async def begin_search(message: Message, state: FSMContext, db) -> None:
+    language = await get_user_language(db, message.from_user.id)
+    await state.clear()
+    await state.set_state(SearchForm.query)
+    await message.answer(
+        "🔎 <b>EXPLORE LISTINGS</b>\n\nSend a keyword to search approved listings."
+        if language == "en" else
+        "🔎 <b>جست‌وجوی آگهی‌ها</b>\n\nکلمه یا موضوع موردنظرت رو بفرست تا آگهی‌های تأییدشده رو پیدا کنم.",
+        parse_mode="HTML",
+    )
+
+
 async def show_search_results(target: Message, db, query: str, language: str) -> None:
     results = await search_approved_ads(db, query, 5)
     if not results:
@@ -318,11 +330,7 @@ async def search_command(message: Message, state: FSMContext, db) -> None:
     parts = (message.text or "").split(maxsplit=1)
     language = await get_user_language(db, message.from_user.id)
     if len(parts) == 1:
-        await state.clear()
-        await state.set_state(SearchForm.query)
-        await message.answer(
-            "Send a keyword to search." if language == "en" else "کلمه موردنظرت رو برای جست‌وجو بفرست."
-        )
+        await begin_search(message, state, db)
         return
     await show_search_results(message, db, parts[1], language)
 
@@ -338,13 +346,11 @@ async def search_query(message: Message, state: FSMContext, db) -> None:
     await show_search_results(message, db, query, language)
 
 
-@router.callback_query(F.data == "menu:myads")
-async def my_ads(callback: CallbackQuery, db) -> None:
-    rows = await get_user_ads(db, callback.from_user.id)
-    language = await get_user_language(db, callback.from_user.id)
-    await callback.answer()
+async def send_my_ads(target: Message, user_id: int, db) -> None:
+    rows = await get_user_ads(db, user_id)
+    language = await get_user_language(db, user_id)
     if not rows:
-        await callback.message.answer(t(language, "no_ads"), reply_markup=main_menu(False, language))
+        await target.answer(t(language, "no_ads"))
         return
     labels = {
         "pending": "🕒 Pending" if language == "en" else "🕒 در انتظار",
@@ -363,11 +369,21 @@ async def my_ads(callback: CallbackQuery, db) -> None:
             reason_label = "Reason" if language == "en" else "دلیل"
             lines.append(f"   📝 <b>{reason_label}:</b> {escape(rejection_reason[:500])}")
     title = "YOUR LISTINGS" if language == "en" else "آگهی‌های شما"
-    await callback.message.answer(
+    await target.answer(
         f"✨ <b>{title}</b>\n\n" + "\n\n".join(lines),
         parse_mode="HTML",
-        reply_markup=main_menu(False, language),
     )
+
+
+@router.callback_query(F.data == "menu:myads")
+async def my_ads(callback: CallbackQuery, db) -> None:
+    await callback.answer()
+    await send_my_ads(callback.message, callback.from_user.id, db)
+
+
+@router.message(Command("myads"))
+async def my_ads_command(message: Message, db) -> None:
+    await send_my_ads(message, message.from_user.id, db)
 
 
 @router.callback_query(F.data.startswith("contact:ad:"))
