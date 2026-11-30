@@ -1,72 +1,55 @@
-# Deployment guide
+# Aryashop Deployment & Operations
 
-## 1. Prepare Telegram
+## Requirements
 
-1. Create a bot with BotFather and copy its token.
-2. Open the bot and send /start from the owner account so it can notify you about submitted ads.
-3. Add the bot to each destination channel as an administrator with permission to post messages.
+- Docker Engine and Docker Compose plugin
+- A Telegram bot created through BotFather
+- The bot added as an administrator in each destination channel, with permission to post messages
 
-## 2. Configure environment
+## Install with the interactive dashboard
 
-Copy .env.example to .env.
-
-Set:
-- BOT_TOKEN to the token from BotFather.
-- OWNER_IDS to the Telegram numeric user ID of the primary owner. Multiple IDs may be comma-separated.
-- POSTGRES_PASSWORD to a long, unique database password.
-- Use the same password in DATABASE_URL.
-
-Do not commit .env or share the bot token. Rotate any token or password that has been exposed.
-
-## 3. Start
-
-Run:
-
-    docker compose up --build -d
-
-Check logs:
-
-    docker compose logs -f bot
-
-## 4. Configure channels and roles
-
-From the owner account in the bot:
-- /start
-- /addchannel @your_channel
-- /setrole TELEGRAM_USER_ID moderator
-- /setrole TELEGRAM_USER_ID admin
-- /setrole TELEGRAM_USER_ID channel_manager
-
-Moderators and admins can review ads. Owners, admins, and channel managers can add destination channels. Only owners can assign roles.
-
-## 5. User workflow
-
-- /newad starts an ad submission.
-- A user submits text, optionally one photo or one video, then an optional public @username.
-- Every ad enters the pending queue.
-- A moderator or admin approves or rejects it.
-- Approved ads are sent to active destination channels.
-- Approved ads expire after seven days; the expiry worker attempts to delete all bot-published messages.
-- A viewer can contact the advertiser with /contact AD_ID message. This works only if the advertiser previously started the bot.
-
-## Current MVP limitations
-
-- The interface is currently Persian-first; English localization is not complete.
-- A submission supports one photo or one video, not media albums or every Telegram attachment type.
-- The ad editor, channel removal UI, reports, audit dashboard, Redis-backed FSM, backups, and full automated integration tests are not implemented.
-- If the bot loses delete-message rights in a channel, expiry cleanup cannot remove that channel post.
-- Review and deployment in a private test environment are required before public use.
-
-
-## Interactive colored installer
-
-From the project directory, run:
+From the repository folder:
 
     bash setup.sh
 
-The wizard checks Docker, securely asks for the bot token and owner ID, generates a database password, writes a private .env, builds the containers, and displays service status. The bot token is entered in the server terminal and should never be pasted into a chat.
+Choose [S] Guided setup. The wizard checks Docker, asks for the bot token without echoing it, reads the numeric owner ID, creates a random database password, writes a private .env file, and can build and start the services.
 
+The token and database credentials stay on the server. Never paste them into chat or commit .env.
 
-## Telegram UI customization
+## Main bot features
 
-The bot uses Telegram's supported button styles: blue primary, green success, and red danger. Telegram does not expose arbitrary glass or gradient fills to ordinary bot inline keyboards. Optional `EMOJI_*_ID` values may be set to valid custom emoji IDs if the bot owner meets Telegram's eligibility requirements; otherwise built-in Unicode emoji are used.
+- /start opens the colorful main menu.
+- Main menu buttons: create listing, explore approved listings, my listings, language, help and rules.
+- /newad begins a three-step listing submission.
+- Submit up to 10 files: photos, videos, documents, animations, audio or voice.
+- Every listing is sent to moderators for manual review before publication.
+- Moderators can approve or reject from styled inline buttons.
+- /panel or /admin opens the admin dashboard.
+- Admin dashboard: overview, pending queue, channels, team and roles, reports, recent listings.
+- /addchannel @channel and /removechannel @channel manage destinations.
+- /setrole USER_ID moderator|admin|channel_manager|user assigns roles. Only the owner can promote another admin.
+- /search KEYWORD finds approved listings.
+- Advertisers can choose a public username; viewers can also contact them through the bot. Replies to the bot's inquiry message are relayed between both users.
+- Viewers can report a listing; reports appear in the admin queue.
+- Approved listings expire after seven days. The bot attempts to delete all recorded channel messages.
+
+## Channel setup
+
+1. Add the bot to your channel as an administrator.
+2. Grant permission to post messages.
+3. Open a private chat with the bot and send /start from each owner or moderator account so the bot can send private review notifications.
+4. As an owner or channel manager, send /addchannel @your_channel.
+
+## Optional custom button emoji
+
+The interface already has Unicode emoji fallbacks. Optional EMOJI_*_ID settings can be set to valid Telegram custom emoji IDs for private bot-chat buttons. Custom emoji button icons require the eligibility described in the official Telegram Bot API documentation. Leave them empty unless you have valid IDs and the bot owner is eligible.
+
+Telegram inline buttons support the built-in primary (blue), success (green), and danger (red) styles. Ordinary bot keyboards do not provide arbitrary glass or gradient fills; a full custom glass UI would require a separately hosted Telegram Mini App.
+
+## Operational notes
+
+- The bot must remain an administrator in destination channels to publish; deleting expired posts also requires appropriate channel rights.
+- Telegram bots cannot start a private conversation with a user. Users must open the bot and send /start before private notifications or advertiser relay can work.
+- The current review workflow is an MVP. Test in private channels before public use and keep regular database backups.
+- FSM conversations currently use in-memory storage. An application restart can reset an unfinished listing submission.
+- The current role system has owner, admin, moderator and channel manager roles; permissions are enforced separately for moderation, channel management and role assignment.
