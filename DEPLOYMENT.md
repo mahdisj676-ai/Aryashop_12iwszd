@@ -16,28 +16,50 @@ Choose [S] Guided setup. The wizard checks Docker, asks for the bot token withou
 
 The token and database credentials stay on the server. Never paste them into chat or commit .env.
 
-## Main bot features
+## User features
 
 - /start opens the colorful main menu.
-- Main menu buttons: create listing, explore approved listings, my listings, language, help and rules.
-- /newad begins a three-step listing submission.
-- Submit up to 10 files: photos, videos, documents, animations, audio or voice.
-- Every listing is sent to moderators for manual review before publication.
-- Moderators can approve or reject from styled inline buttons.
-- /panel or /admin opens the admin dashboard.
-- Admin dashboard: overview, pending queue, channels, team and roles, reports, recent listings.
-- /addchannel @channel and /removechannel @channel manage destinations.
-- /setrole USER_ID moderator|admin|channel_manager|user assigns roles. Only the owner can promote another admin.
-- /search KEYWORD finds approved listings.
-- Advertisers can choose a public username; viewers can also contact them through the bot. Replies to the bot's inquiry message are relayed between both users.
-- Viewers can report a listing; reports appear in the admin queue.
-- Approved listings expire after seven days. The bot attempts to delete all recorded channel messages.
+- Create listing accepts up to 10 files: photos, videos, documents, animations, audio or voice.
+- All listings enter manual review before publication.
+- Users can inspect status and rejection reason under My Listings.
+- Approved listings can be searched with Explore or /search KEYWORD.
+- Contact advertiser and Report listing buttons are attached to approved posts.
+- The Support button or /support creates an in-bot support ticket.
+
+## Rejection reasons
+
+1. Moderator opens the Pending ads queue.
+2. Choose Reject with reason on a listing.
+3. Enter a reason between 5 and 1000 characters.
+4. Aryashop stores the reason and sends it to the advertiser in their selected language.
+5. The advertiser can see the saved reason in My Listings. They can edit and submit a new listing; the MVP does not edit an already-submitted listing in place.
+
+## Support tickets
+
+1. User chooses Support from /start or sends /support.
+2. User sends a text description of the issue.
+3. Aryashop creates a ticket and sends a private ticket card to owners, admins and moderators who have started the bot.
+4. A staff member replies to the ticket card in the bot's private chat. The first agent to reply claims the ticket.
+5. Replies are relayed between the agent and user by replying to the most recent copied message.
+6. Staff can close the ticket with the Close ticket button in the card or in the Support inbox.
+
+Telegram bots cannot start private conversations. Each support staff account must first open the bot and send /start to receive tickets. The user must also have started the bot for private messages.
+
+## Admin dashboard
+
+- /panel or /admin opens the dashboard.
+- Overview shows listings, pending reviews, published listings, reports, support tickets, users and channels.
+- Pending ads allows moderators to approve or reject with a reason.
+- Support inbox shows active tickets.
+- Channels manages /addchannel @channel and /removechannel @channel.
+- Team & roles shows the current team. Only owners can promote another admin.
+- Reports and Recent ads are available from the dashboard.
 
 ## Channel setup
 
 1. Add the bot to your channel as an administrator.
-2. Grant permission to post messages.
-3. Open a private chat with the bot and send /start from each owner or moderator account so the bot can send private review notifications.
+2. Grant permission to post messages and delete its own messages if you want expiry cleanup.
+3. Open a private chat with the bot and send /start from each owner, moderator and support staff account.
 4. As an owner or channel manager, send /addchannel @your_channel.
 
 ## Optional custom button emoji
@@ -49,7 +71,6 @@ Telegram inline buttons support the built-in primary (blue), success (green), an
 ## Operational notes
 
 - The bot must remain an administrator in destination channels to publish; deleting expired posts also requires appropriate channel rights.
-- Telegram bots cannot start a private conversation with a user. Users must open the bot and send /start before private notifications or advertiser relay can work.
-- The current review workflow is an MVP. Test in private channels before public use and keep regular database backups.
-- FSM conversations currently use in-memory storage. An application restart can reset an unfinished listing submission.
-- The current role system has owner, admin, moderator and channel manager roles; permissions are enforced separately for moderation, channel management and role assignment.
+- The current FSM uses in-memory storage. A process restart can clear an in-progress listing, support message or rejection reason prompt.
+- Run in private test channels before public use and keep regular database backups.
+- The current workflow is an MVP; public launch still needs full interaction testing with real Telegram users, channel permissions and bot tokens.
