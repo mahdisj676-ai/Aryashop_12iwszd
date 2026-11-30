@@ -34,17 +34,17 @@ BLOCKED_TERMS = (
 )
 MAX_MEDIA_ITEMS = 10
 log = logging.getLogger(__name__)
-TELEGRAM_USERNAME_RE = re.compile(r"@[A-Za-z][A-Za-z0-9_]{4,31}\\Z")
+TELEGRAM_USERNAME_RE = re.compile(r"@[A-Za-z][A-Za-z0-9_]{4,31}\Z")
 
 
 def normalize_public_contact(value: str) -> str | None:
     """Accept Telegram usernames (including underscores) and t.me profile links."""
-    contact = re.sub(r"[\\u200b-\\u200f\\u2060\\ufeff]", "", value).strip()
+    contact = re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", value).strip()
     if not contact:
         return None
 
-    contact = re.sub(r"^https?://t\\.me/", "", contact, flags=re.IGNORECASE)
-    contact = re.sub(r"^t\\.me/", "", contact, flags=re.IGNORECASE)
+    contact = re.sub(r"^https?://t\.me/", "", contact, flags=re.IGNORECASE)
+    contact = re.sub(r"^t\.me/", "", contact, flags=re.IGNORECASE)
     contact = contact.split("?", 1)[0].strip("/")
     if not contact.startswith("@"):
         contact = "@" + contact
