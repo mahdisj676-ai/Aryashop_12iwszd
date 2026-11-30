@@ -3,18 +3,23 @@ from app.keyboards import (
     main_menu,
     media_step_keyboard,
     moderation_keyboard,
+    persistent_menu,
     rejection_cancel_keyboard,
     support_cancel_keyboard,
     support_ticket_keyboard,
 )
 
 
-def all_buttons(markup):
+def all_inline_buttons(markup):
     return [button for row in markup.inline_keyboard for button in row]
 
 
+def all_reply_buttons(markup):
+    return [button for row in markup.keyboard for button in row]
+
+
 def test_main_menu_has_color_styles_search_and_support():
-    buttons = all_buttons(main_menu(is_admin=True, language="en"))
+    buttons = all_inline_buttons(main_menu(is_admin=True, language="en"))
     texts = {button.text for button in buttons}
     assert "🪄 Create listing" in texts
     assert "🔎 Explore" in texts
@@ -26,7 +31,7 @@ def test_main_menu_has_color_styles_search_and_support():
 
 
 def test_persian_menu_is_localized():
-    buttons = all_buttons(main_menu(is_admin=False, language="fa"))
+    buttons = all_inline_buttons(main_menu(is_admin=False, language="fa"))
     texts = {button.text for button in buttons}
     assert "🪄 ثبت آگهی" in texts
     assert "🔎 جست‌وجو" in texts
@@ -34,10 +39,34 @@ def test_persian_menu_is_localized():
     assert "💬 پشتیبانی" in texts
 
 
+def test_persistent_reply_menu_has_sticky_styled_actions():
+    markup = persistent_menu(is_admin=True, language="fa")
+    buttons = all_reply_buttons(markup)
+    texts = {button.text for button in buttons}
+    assert markup.is_persistent is True
+    assert markup.resize_keyboard is True
+    assert "🛍 مشاهده آگهی‌ها" in texts
+    assert "➕ ثبت آگهی" in texts
+    assert "📦 آگهی‌های من" in texts
+    assert "💬 پشتیبانی" in texts
+    assert "👑 پنل مدیریت" in texts
+    assert {button.style for button in buttons if button.style} <= {
+        "primary", "success", "danger"
+    }
+
+
+def test_persistent_reply_menu_has_english_labels():
+    buttons = all_reply_buttons(persistent_menu(is_admin=False, language="en"))
+    texts = {button.text for button in buttons}
+    assert "🛍 Browse listings" in texts
+    assert "➕ Create listing" in texts
+    assert "💬 Support" in texts
+
+
 def test_admin_and_moderation_keyboards_build():
-    assert all_buttons(admin_dashboard())
-    assert all_buttons(moderation_keyboard(42))
-    assert all_buttons(media_step_keyboard(has_media=True, language="fa"))
-    assert all_buttons(rejection_cancel_keyboard())
-    assert all_buttons(support_cancel_keyboard())
-    assert all_buttons(support_ticket_keyboard(21))
+    assert all_inline_buttons(admin_dashboard())
+    assert all_inline_buttons(moderation_keyboard(42))
+    assert all_inline_buttons(media_step_keyboard(has_media=True, language="fa"))
+    assert all_inline_buttons(rejection_cancel_keyboard())
+    assert all_inline_buttons(support_cancel_keyboard())
+    assert all_inline_buttons(support_ticket_keyboard(21))
