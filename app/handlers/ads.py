@@ -14,6 +14,7 @@ from app.database import (
     decode_media_items,
     get_ad,
     get_contact_thread,
+    get_latest_approved_ads,
     get_staff_ids,
     get_user_ads,
     get_user_language,
@@ -281,20 +282,19 @@ async def begin_search(message: Message, state: FSMContext, db) -> None:
     await state.clear()
     await state.set_state(SearchForm.query)
     await message.answer(
-        "🔎 <b>EXPLORE LISTINGS</b>\n\nSend a keyword to search approved listings."
+        "🔎 <b>SEARCH LISTINGS</b>\n\nSend a keyword to search approved listings."
         if language == "en" else
         "🔎 <b>جست‌وجوی آگهی‌ها</b>\n\nکلمه یا موضوع موردنظرت رو بفرست تا آگهی‌های تأییدشده رو پیدا کنم.",
         parse_mode="HTML",
     )
 
 
-async def show_search_results(target: Message, db, query: str, language: str) -> None:
-    results = await search_approved_ads(db, query, 5)
+async def send_listing_results(target: Message, results, language: str) -> None:
     if not results:
         await target.answer(
-            "No approved listings matched that search. Try another keyword."
+            "No approved listings found yet. Check back soon! ✨"
             if language == "en" else
-            "آگهی تأییدشده‌ای با این عبارت پیدا نشد. یه کلمه دیگه امتحان کن."
+            "فعلاً آگهی تأییدشده‌ای وجود نداره. به‌زودی برگرد! ✨"
         )
         return
     for ad in results:
@@ -310,6 +310,16 @@ async def show_search_results(target: Message, db, query: str, language: str) ->
             parse_mode="HTML",
             reply_markup=contact_keyboard("", ad["id"], language),
         )
+
+
+async def show_latest_ads(target: Message, db, language: str) -> None:
+    results = await get_latest_approved_ads(db, 10)
+    await send_listing_results(target, results, language)
+
+
+async def show_search_results(target: Message, db, query: str, language: str) -> None:
+    results = await search_approved_ads(db, query, 5)
+    await send_listing_results(target, results, language)
 
 
 @router.callback_query(F.data == "menu:search")
