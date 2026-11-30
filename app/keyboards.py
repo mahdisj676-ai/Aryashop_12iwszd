@@ -17,7 +17,7 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
         rows = [
             [
                 _button("🪄 Create listing", "menu:newad", "primary", settings.emoji_add_id),
-                _button("🔎 Explore", "menu:search", "primary"),
+                _button("🔎 Explore", "menu:search", "primary", settings.emoji_home_id),
             ],
             [
                 _button("📦 My listings", "menu:myads", "primary", settings.emoji_ads_id),
