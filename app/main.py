@@ -3,10 +3,82 @@ import logging
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeChat,
+    BotCommandScopeDefault,
+)
 
 from app.config import settings
 from app.database import create_pool, ensure_user, expire_due_ads
 from app.handlers import ads, admin, start, support
+
+
+def public_commands(language: str = "en") -> list[BotCommand]:
+    if language == "fa":
+        items = [
+            ("start", "نمایش منوی اصلی"),
+            ("newad", "ثبت آگهی جدید"),
+            ("myads", "مشاهده آگهی‌های من"),
+            ("search", "جست‌وجوی آگهی‌ها"),
+            ("support", "ارتباط با پشتیبانی"),
+            ("language", "تغییر زبان"),
+        ]
+    else:
+        items = [
+            ("start", "Open the main menu"),
+            ("newad", "Create a listing"),
+            ("myads", "View my listings"),
+            ("search", "Search approved listings"),
+            ("support", "Contact Aryashop support"),
+            ("language", "Change interface language"),
+        ]
+    return [BotCommand(command=command, description=description) for command, description in items]
+
+
+def staff_commands() -> list[BotCommand]:
+    items = [
+        ("start", "Open the main menu"),
+        ("newad", "Create a listing"),
+        ("myads", "View my listings"),
+        ("search", "Search approved listings"),
+        ("support", "Contact Aryashop support"),
+        ("language", "Change interface language"),
+        ("panel", "Open the admin dashboard"),
+        ("pending", "Review pending listings"),
+        ("addchannel", "Add a publishing channel"),
+        ("removechannel", "Remove a publishing channel"),
+        ("setrole", "Assign a team role"),
+    ]
+    return [BotCommand(command=command, description=description) for command, description in items]
+
+
+async def configure_bot_commands(bot: Bot, db) -> None:
+    """Register Telegram's native command menu, in Persian and English."""
+    await bot.set_my_commands(
+        public_commands("en"),
+        scope=BotCommandScopeDefault(),
+    )
+    await bot.set_my_commands(
+        public_commands("fa"),
+        scope=BotCommandScopeDefault(),
+        language_code="fa",
+    )
+
+    # Staff get a richer command list in Telegram's menu button.
+    staff_ids = set(settings.owner_id_set)
+    rows = await db.fetch(
+        "SELECT user_id FROM roles WHERE role IN ('admin', 'moderator', 'channel_manager')"
+    )
+    staff_ids.update(row["user_id"] for row in rows)
+    for staff_id in staff_ids:
+        try:
+            await bot.set_my_commands(
+                staff_commands(),
+                scope=BotCommandScopeChat(chat_id=staff_id),
+            )
+        except Exception:
+            logging.exception("Could not set command menu for staff user %s", staff_id)
 
 
 async def expiry_worker(bot: Bot, db) -> None:
@@ -35,6 +107,11 @@ async def main() -> None:
     bot = Bot(token=settings.bot_token)
     db = await create_pool(settings.database_url)
     dp = Dispatcher(storage=MemoryStorage())
+
+    try:
+        await configure_bot_commands(bot, db)
+    except Exception:
+        logging.exception("Could not configure Telegram command menu")
 
     @dp.update.middleware()
     async def inject_db(handler, event, data):
