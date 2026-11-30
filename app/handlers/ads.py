@@ -1,4 +1,6 @@
 from html import escape
+import logging
+import re
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -31,6 +33,23 @@ BLOCKED_TERMS = (
     "رمز عبور", "کد ورود", "کد تایید", "کد تأیید", "سشن"
 )
 MAX_MEDIA_ITEMS = 10
+log = logging.getLogger(__name__)
+TELEGRAM_USERNAME_RE = re.compile(r"@[A-Za-z][A-Za-z0-9_]{4,31}\\Z")
+
+
+def normalize_public_contact(value: str) -> str | None:
+    """Accept Telegram usernames (including underscores) and t.me profile links."""
+    contact = re.sub(r"[\\u200b-\\u200f\\u2060\\ufeff]", "", value).strip()
+    if not contact:
+        return None
+
+    contact = re.sub(r"^https?://t\\.me/", "", contact, flags=re.IGNORECASE)
+    contact = re.sub(r"^t\\.me/", "", contact, flags=re.IGNORECASE)
+    contact = contact.split("?", 1)[0].strip("/")
+    if not contact.startswith("@"):
+        contact = "@" + contact
+
+    return contact if TELEGRAM_USERNAME_RE.fullmatch(contact) else None
 
 
 class AdForm(StatesGroup):
@@ -228,12 +247,17 @@ async def skip_contact(callback: CallbackQuery, state: FSMContext, db) -> None:
 
 @router.message(AdForm.contact, F.text)
 async def ad_contact(message: Message, state: FSMContext, db) -> None:
-    contact = message.text.strip()
-    if contact in {"/skip", "skip", "Skip", "رد کردن"}:
+    raw_contact = message.text.strip()
+    if raw_contact.casefold() in {"/skip", "skip", "رد کردن"}:
         await save_ad(message, state, db, None)
         return
-    if not contact.startswith("@") or len(contact) < 5 or " " in contact:
-        await message.answer("Send a public @username or use Skip.")
+
+    contact = normalize_public_contact(raw_contact)
+    if not contact:
+        await message.answer(
+            "آیدی معتبر بفرست؛ مثلاً @Dixon_thekiller4. زیرخط (_) مجازه. "
+            "یا دکمه «بدون راه ارتباطی» رو بزن."
+        )
         return
     await save_ad(message, state, db, contact)
 
@@ -241,13 +265,25 @@ async def ad_contact(message: Message, state: FSMContext, db) -> None:
 async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
     data = await state.get_data()
     user = event.from_user
-    ad_id = await create_ad(
-        db, user.id, data["body"], data.get("media_items", []), contact
-    )
+    target_message = event.message if isinstance(event, CallbackQuery) else event
+
+    try:
+        if not data.get("body"):
+            raise ValueError("The listing form has no saved body")
+        language = await get_user_language(db, user.id)
+        ad_id = await create_ad(
+            db, user.id, data["body"], data.get("media_items", []), contact
+        )
+    except Exception:
+        log.exception("Could not save listing for Telegram user %s", user.id)
+        await target_message.answer(
+            "❌ ثبت آگهی انجام نشد. اطلاعات فرم پاک نشده؛ دوباره آیدی رو بفرست "
+            "یا «بدون راه ارتباطی» رو انتخاب کن. اگر مشکل تکرار شد، مدیر باید گزارش خطای ربات رو بررسی کنه."
+        )
+        return
+
     items = data.get("media_items", [])
     await state.clear()
-    language = await get_user_language(db, user.id)
-    target_message = event.message if isinstance(event, CallbackQuery) else event
     await target_message.answer(
         (
             f"🎉 <b>Listing #{ad_id} submitted!</b>\n"
