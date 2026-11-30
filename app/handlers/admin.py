@@ -18,6 +18,7 @@ from app.database import (
     is_staff,
     list_team,
     record_publication,
+    reopen_ad,
     remove_channel,
     set_ad_status,
     set_role,
@@ -372,15 +373,19 @@ async def moderate_callback(callback: CallbackQuery, db) -> None:
         for channel in channels:
             channel_id = channel["channel_id"]
             try:
-                media_ids = await send_media_items(callback.bot, channel_id, items)
+                caption = text if items and len(text) <= 900 else None
+                media_ids = await send_media_items(callback.bot, channel_id, items, caption)
                 for message_id in media_ids:
                     await record_publication(db, ad_id, channel_id, message_id)
-                bot_user = await callback.bot.me()
+                if not caption or not media_ids:
+                    post_text = text
+                else:
+                    post_text = "✨ <b>Tap below to contact the advertiser or report this listing.</b>"
                 post = await callback.bot.send_message(
                     channel_id,
-                    text,
+                    post_text,
                     parse_mode="HTML",
-                    reply_markup=contact_keyboard(bot_user.username, ad_id),
+                    reply_markup=contact_keyboard("", ad_id),
                 )
                 await record_publication(db, ad_id, channel_id, post.message_id)
                 published += 1
@@ -388,8 +393,9 @@ async def moderate_callback(callback: CallbackQuery, db) -> None:
                 failures += 1
 
         if published == 0:
+            await reopen_ad(db, ad_id)
             await callback.message.answer(
-                f"⚠️ Listing #{ad_id} was approved, but publishing failed in all channels. Check bot channel permissions."
+                f"⚠️ Listing #{ad_id} could not be published. It has been returned to the pending queue. Check bot channel permissions."
             )
         elif failures:
             await callback.message.answer(
