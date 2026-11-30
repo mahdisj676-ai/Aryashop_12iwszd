@@ -361,3 +361,10 @@ async def get_contact_thread(pool: asyncpg.Pool, inbox_message_id: int):
         "SELECT * FROM contact_threads WHERE inbox_message_id = $1",
         inbox_message_id,
     )
+
+
+async def reopen_ad(pool: asyncpg.Pool, ad_id: int) -> None:
+    await pool.execute(
+        "UPDATE ads SET status = 'pending', reviewed_by = NULL WHERE id = $1 AND status = 'approved'",
+        ad_id,
+    )
