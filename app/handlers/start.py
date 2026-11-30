@@ -65,7 +65,12 @@ async def persistent_menu_handler(message: Message, state: FSMContext, db) -> No
         await begin_ad(message, state, db)
         return
 
-    if label in {"🛍 مشاهده آگهی‌ها", "🛍 Browse listings", "🔎 جست‌وجو", "🔎 Search"}:
+    if label in {"🛍 مشاهده آگهی‌ها", "🛍 Browse listings"}:
+        from app.handlers.ads import show_latest_ads
+        await show_latest_ads(message, db, language)
+        return
+
+    if label in {"🔎 جست‌وجو", "🔎 Search"}:
         from app.handlers.ads import begin_search
         await begin_search(message, state, db)
         return
