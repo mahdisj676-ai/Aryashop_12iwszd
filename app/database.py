@@ -46,6 +46,14 @@ CREATE TABLE IF NOT EXISTS ad_publications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS contact_threads (
+    inbox_message_id BIGINT PRIMARY KEY,
+    ad_id BIGINT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
+    advertiser_id BIGINT NOT NULL REFERENCES users(user_id),
+    interested_user_id BIGINT NOT NULL REFERENCES users(user_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS reports (
     id BIGSERIAL PRIMARY KEY,
     ad_id BIGINT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
@@ -61,6 +69,7 @@ CREATE INDEX IF NOT EXISTS ads_status_created_idx ON ads(status, created_at DESC
 CREATE INDEX IF NOT EXISTS ads_expiry_idx ON ads(expires_at) WHERE status = 'approved';
 CREATE INDEX IF NOT EXISTS ad_publications_ad_idx ON ad_publications(ad_id);
 CREATE INDEX IF NOT EXISTS reports_status_idx ON reports(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS contact_threads_advertiser_idx ON contact_threads(advertiser_id, created_at DESC);
 """
 
 
@@ -143,7 +152,10 @@ async def create_ad(
 
 
 def decode_media_items(ad) -> list[dict]:
-    raw = ad.get("media_items") if hasattr(ad, "get") else None
+    try:
+        raw = ad["media_items"]
+    except (KeyError, TypeError):
+        raw = None
     if raw:
         if isinstance(raw, str):
             try:
@@ -314,3 +326,38 @@ async def expire_due_ads(pool: asyncpg.Pool):
                 """
             )
     return rows
+
+
+async def search_approved_ads(pool: asyncpg.Pool, query: str, limit: int = 5):
+    return await pool.fetch(
+        """
+        SELECT * FROM ads
+        WHERE status = 'approved' AND body ILIKE $1
+        ORDER BY created_at DESC LIMIT $2
+        """,
+        f"%{query[:80]}%", limit,
+    )
+
+
+async def create_contact_thread(
+    pool: asyncpg.Pool,
+    inbox_message_id: int,
+    ad_id: int,
+    advertiser_id: int,
+    interested_user_id: int,
+) -> None:
+    await pool.execute(
+        """
+        INSERT INTO contact_threads(inbox_message_id, ad_id, advertiser_id, interested_user_id)
+        VALUES($1, $2, $3, $4)
+        ON CONFLICT(inbox_message_id) DO NOTHING
+        """,
+        inbox_message_id, ad_id, advertiser_id, interested_user_id,
+    )
+
+
+async def get_contact_thread(pool: asyncpg.Pool, inbox_message_id: int):
+    return await pool.fetchrow(
+        "SELECT * FROM contact_threads WHERE inbox_message_id = $1",
+        inbox_message_id,
+    )
