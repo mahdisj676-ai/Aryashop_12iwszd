@@ -421,7 +421,7 @@ async def relay_advertiser_reply(message: Message, db) -> None:
     try:
         forwarded = await message.bot.send_message(
             recipient_id,
-            f"💬 <b>{recipient_label} · Listing #{thread['ad_id']}</b>\\n\\n{escape(message.text)}",
+            f"💬 <b>{recipient_label} · Listing #{thread['ad_id']}</b>\n\n{escape(message.text)}",
             parse_mode="HTML",
         )
         await create_contact_thread(
