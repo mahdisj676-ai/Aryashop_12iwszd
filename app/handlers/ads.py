@@ -17,6 +17,7 @@ from app.database import (
     get_ad,
     get_contact_thread,
     get_latest_approved_ads,
+    count_approved_ads,
     get_staff_ids,
     get_user_ads,
     get_user_language,
@@ -328,32 +329,90 @@ async def begin_search(message: Message, state: FSMContext, db) -> None:
     )
 
 
-async def send_listing_results(target: Message, results, language: str) -> None:
-    if not results:
-        await target.answer(
-            "No approved listings found yet. Check back soon! ✨"
-            if language == "en" else
-            "فعلاً آگهی تأییدشده‌ای وجود نداره. به‌زودی برگرد! ✨"
-        )
+def browse_keyboard(ad_id: int, page: int, total: int, language: str, media_count: int):
+    rows = []
+    if media_count:
+        rows.append([InlineKeyboardButton(
+            text="📎 مشاهده فایل‌ها" if language == "fa" else "📎 View attachments",
+            callback_data=f"browse:media:{ad_id}",
+        )])
+    rows.extend(contact_keyboard("", ad_id, language).inline_keyboard)
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"browse:page:{page-1}"))
+    nav.append(InlineKeyboardButton(text=f"{page+1}/{max(total,1)}", callback_data="browse:noop"))
+    if page + 1 < total:
+        nav.append(InlineKeyboardButton(text="➡️", callback_data=f"browse:page:{page+1}"))
+    rows.append(nav)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def render_browse_page(target: Message, db, language: str, page: int = 0, edit: bool = False):
+    total = await count_approved_ads(db)
+    if total == 0:
+        text = "No approved listings found yet. ✨" if language == "en" else "فعلاً آگهی تأییدشده‌ای وجود نداره. ✨"
+        if edit:
+            await target.edit_text(text, reply_markup=None)
+        else:
+            await target.answer(text)
         return
-    for ad in results:
-        items = decode_media_items(ad)
-        if items:
-            try:
-                await send_media_items(target.bot, target.chat.id, items)
-            except Exception:
-                pass
-        await target.answer(
-            f"🌈 <b>ARYASHOP · #{ad['id']}</b>\n\n{escape(ad['body'][:2500])}\n\n"
-            f"📎 {len(items)} attachment(s)",
-            parse_mode="HTML",
-            reply_markup=contact_keyboard("", ad["id"], language),
-        )
+    page = max(0, min(page, total - 1))
+    rows = await get_latest_approved_ads(db, 1, page)
+    if not rows:
+        return
+    ad = rows[0]
+    items = decode_media_items(ad)
+    text = (
+        f"🌈 <b>ARYASHOP · #{ad['id']}</b>\n"
+        f"<i>{page+1} / {total}</i>\n\n"
+        f"{escape(ad['body'][:3000])}\n\n"
+        + (f"📎 {len(items)} attachment(s)" if language == "en" else f"📎 {len(items)} فایل پیوست")
+    )
+    markup = browse_keyboard(ad["id"], page, total, language, len(items))
+    if edit:
+        await target.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    else:
+        await target.answer(text, parse_mode="HTML", reply_markup=markup)
 
 
 async def show_latest_ads(target: Message, db, language: str) -> None:
-    results = await get_latest_approved_ads(db, 10)
-    await send_listing_results(target, results, language)
+    await render_browse_page(target, db, language)
+
+
+@router.callback_query(F.data.startswith("browse:page:"))
+async def browse_page_callback(callback: CallbackQuery, db):
+    language = await get_user_language(db, callback.from_user.id)
+    try:
+        page = int(callback.data.rsplit(":", 1)[1])
+    except ValueError:
+        await callback.answer("Invalid page.", show_alert=True)
+        return
+    await callback.answer()
+    await render_browse_page(callback.message, db, language, page, edit=True)
+
+
+@router.callback_query(F.data == "browse:noop")
+async def browse_noop(callback: CallbackQuery):
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("browse:media:"))
+async def browse_media_callback(callback: CallbackQuery, db):
+    try:
+        ad_id = int(callback.data.rsplit(":", 1)[1])
+    except ValueError:
+        await callback.answer("Invalid listing.", show_alert=True)
+        return
+    ad = await get_ad(db, ad_id)
+    if not ad or ad["status"] != "approved":
+        await callback.answer("This listing is unavailable.", show_alert=True)
+        return
+    items = decode_media_items(ad)
+    if not items:
+        await callback.answer("No attachments.", show_alert=True)
+        return
+    await callback.answer()
+    await send_media_items(callback.bot, callback.message.chat.id, items)
 
 
 async def show_search_results(target: Message, db, query: str, language: str) -> None:
