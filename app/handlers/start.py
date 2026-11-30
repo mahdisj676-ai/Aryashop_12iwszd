@@ -5,6 +5,7 @@ from aiogram.types import CallbackQuery, Message
 from app.config import settings
 from app.database import (
     can_manage_channels,
+    is_staff,
     get_user_language,
     set_user_language,
 )
@@ -18,7 +19,7 @@ async def send_home(message: Message, db, user_id: int) -> None:
     language = await get_user_language(db, user_id)
     is_admin = (
         await can_manage_channels(db, user_id, settings.owner_id_set)
-        or user_id in settings.owner_id_set
+        or await is_staff(db, user_id, settings.owner_id_set)
     )
     await message.answer(
         f"{t(language, 'welcome')}\n\n<i>{t(language, 'tagline')}</i>",
