@@ -358,8 +358,10 @@ async def my_ads(callback: CallbackQuery, db) -> None:
             f"📦 <b>#{row['id']}</b> · {labels.get(row['status'], row['status'])}\n"
             f"{escape(row['body'][:100])}"
         )
-        if row["status"] == "rejected" and row.get("rejection_reason"):
-            lines.append(f"   📝 <b>Reason:</b> {escape(row['rejection_reason'][:500])}")
+        rejection_reason = row["rejection_reason"]
+        if row["status"] == "rejected" and rejection_reason:
+            reason_label = "Reason" if language == "en" else "دلیل"
+            lines.append(f"   📝 <b>{reason_label}:</b> {escape(rejection_reason[:500])}")
     title = "YOUR LISTINGS" if language == "en" else "آگهی‌های شما"
     await callback.message.answer(
         f"✨ <b>{title}</b>\n\n" + "\n\n".join(lines),
