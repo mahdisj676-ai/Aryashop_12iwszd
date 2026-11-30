@@ -35,8 +35,17 @@ CREATE TABLE IF NOT EXISTS ads (
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days')
 );
 
+CREATE TABLE IF NOT EXISTS ad_publications (
+    id BIGSERIAL PRIMARY KEY,
+    ad_id BIGINT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
+    channel_id TEXT NOT NULL,
+    message_id BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS ads_status_created_idx ON ads(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS ads_expiry_idx ON ads(expires_at) WHERE status = 'approved';
+CREATE INDEX IF NOT EXISTS ad_publications_ad_idx ON ad_publications(ad_id);
 """
 
 
@@ -63,6 +72,15 @@ async def is_staff(pool: asyncpg.Pool, user_id: int, owner_ids: set[int]) -> boo
         return True
     role = await pool.fetchval("SELECT role FROM roles WHERE user_id = $1", user_id)
     return role in {"admin", "moderator"}
+
+
+async def can_manage_channels(
+    pool: asyncpg.Pool, user_id: int, owner_ids: set[int]
+) -> bool:
+    if user_id in owner_ids:
+        return True
+    role = await pool.fetchval("SELECT role FROM roles WHERE user_id = $1", user_id)
+    return role in {"admin", "channel_manager"}
 
 
 async def get_staff_ids(pool: asyncpg.Pool, owner_ids: set[int]) -> set[int]:
@@ -97,13 +115,6 @@ async def create_ad(
 
 async def get_ad(pool: asyncpg.Pool, ad_id: int):
     return await pool.fetchrow("SELECT * FROM ads WHERE id = $1", ad_id)
-
-
-async def list_pending(pool: asyncpg.Pool, limit: int = 25):
-    return await pool.fetch(
-        "SELECT * FROM ads WHERE status = 'pending' ORDER BY created_at LIMIT $1",
-        limit,
-    )
 
 
 async def set_ad_status(
@@ -150,3 +161,36 @@ async def set_role(pool: asyncpg.Pool, user_id: int, role: str) -> None:
         user_id,
         role,
     )
+
+
+async def record_publication(
+    pool: asyncpg.Pool, ad_id: int, channel_id: str, message_id: int
+) -> None:
+    await pool.execute(
+        """
+        INSERT INTO ad_publications(ad_id, channel_id, message_id)
+        VALUES($1, $2, $3)
+        """,
+        ad_id,
+        channel_id,
+        message_id,
+    )
+
+
+async def expire_due_ads(pool: asyncpg.Pool):
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            rows = await conn.fetch(
+                """
+                WITH due AS (
+                    UPDATE ads
+                    SET status = 'expired'
+                    WHERE status = 'approved' AND expires_at <= NOW()
+                    RETURNING id
+                )
+                SELECT p.ad_id, p.channel_id, p.message_id
+                FROM ad_publications p
+                JOIN due ON due.id = p.ad_id
+                """
+            )
+    return rows
