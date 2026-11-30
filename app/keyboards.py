@@ -16,10 +16,13 @@ def main_menu(is_admin: bool = False) -> InlineKeyboardMarkup:
     rows = [
         [
             _button("🪄 Create listing", "menu:newad", "primary", settings.emoji_add_id),
-            _button("📦 My listings", "menu:myads", "primary", settings.emoji_ads_id),
+            _button("🔎 Explore", "menu:search", "primary"),
         ],
         [
+            _button("📦 My listings", "menu:myads", "primary", settings.emoji_ads_id),
             _button("🌐 Language", "menu:language"),
+        ],
+        [
             _button("💎 Help & rules", "menu:help", "success", settings.emoji_help_id),
         ],
     ]
