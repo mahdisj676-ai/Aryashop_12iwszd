@@ -6,7 +6,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 from app.config import settings
 from app.database import create_pool, ensure_user, expire_due_ads
-from app.handlers import ads, admin, start
+from app.handlers import ads, admin, start, support
 
 
 async def expiry_worker(bot: Bot, db) -> None:
@@ -46,6 +46,7 @@ async def main() -> None:
 
     dp.include_router(start.router)
     dp.include_router(ads.router)
+    dp.include_router(support.router)
     dp.include_router(admin.router)
 
     expiry_task = asyncio.create_task(expiry_worker(bot, db))
