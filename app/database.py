@@ -47,12 +47,20 @@ CREATE TABLE IF NOT EXISTS ad_publications (
 );
 
 CREATE TABLE IF NOT EXISTS contact_threads (
-    inbox_message_id BIGINT PRIMARY KEY,
+    chat_id BIGINT NOT NULL,
+    inbox_message_id BIGINT NOT NULL,
     ad_id BIGINT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
     advertiser_id BIGINT NOT NULL REFERENCES users(user_id),
     interested_user_id BIGINT NOT NULL REFERENCES users(user_id),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY(chat_id, inbox_message_id)
 );
+
+ALTER TABLE contact_threads ADD COLUMN IF NOT EXISTS chat_id BIGINT;
+UPDATE contact_threads SET chat_id = advertiser_id WHERE chat_id IS NULL;
+ALTER TABLE contact_threads ALTER COLUMN chat_id SET NOT NULL;
+ALTER TABLE contact_threads DROP CONSTRAINT IF EXISTS contact_threads_pkey;
+ALTER TABLE contact_threads ADD CONSTRAINT contact_threads_pkey PRIMARY KEY(chat_id, inbox_message_id);
 
 CREATE TABLE IF NOT EXISTS reports (
     id BIGSERIAL PRIMARY KEY,
@@ -346,6 +354,7 @@ async def search_approved_ads(pool: asyncpg.Pool, query: str, limit: int = 5):
 
 async def create_contact_thread(
     pool: asyncpg.Pool,
+    chat_id: int,
     inbox_message_id: int,
     ad_id: int,
     advertiser_id: int,
@@ -353,18 +362,18 @@ async def create_contact_thread(
 ) -> None:
     await pool.execute(
         """
-        INSERT INTO contact_threads(inbox_message_id, ad_id, advertiser_id, interested_user_id)
-        VALUES($1, $2, $3, $4)
-        ON CONFLICT(inbox_message_id) DO NOTHING
+        INSERT INTO contact_threads(chat_id, inbox_message_id, ad_id, advertiser_id, interested_user_id)
+        VALUES($1, $2, $3, $4, $5)
+        ON CONFLICT(chat_id, inbox_message_id) DO NOTHING
         """,
-        inbox_message_id, ad_id, advertiser_id, interested_user_id,
+        chat_id, inbox_message_id, ad_id, advertiser_id, interested_user_id,
     )
 
 
-async def get_contact_thread(pool: asyncpg.Pool, inbox_message_id: int):
+async def get_contact_thread(pool: asyncpg.Pool, chat_id: int, inbox_message_id: int):
     return await pool.fetchrow(
-        "SELECT * FROM contact_threads WHERE inbox_message_id = $1",
-        inbox_message_id,
+        "SELECT * FROM contact_threads WHERE chat_id = $1 AND inbox_message_id = $2",
+        chat_id, inbox_message_id,
     )
 
 
