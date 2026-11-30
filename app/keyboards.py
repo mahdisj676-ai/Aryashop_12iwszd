@@ -61,24 +61,58 @@ def persistent_menu(is_admin: bool = False, language: str = "fa") -> ReplyKeyboa
 
 
 def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMarkup:
-    rows = [
-        [
-            _button(t(language, "post"), "menu:newad", "primary", settings.emoji_add_id),
-            _button(t(language, "browse"), "menu:search", "primary", settings.emoji_home_id),
-        ],
-        [
-            _button(t(language, "my_ads"), "menu:myads", "primary", settings.emoji_ads_id),
-            _button(t(language, "language"), "menu:language"),
-        ],
-        [
-            _button(t(language, "support"), "menu:support", "success"),
-            _button(t(language, "help"), "menu:help", "primary", settings.emoji_help_id),
-        ],
-    ]
-    if is_admin:
-        rows.append([_button(t(language, "admin"), "admin:home", "success", settings.emoji_admin_id)])
+    if language == "en":
+        rows = [
+            [
+                _button("🪄 Create listing", "menu:newad", "primary", settings.emoji_add_id),
+                _button("🔎 Explore", "menu:search", "primary", settings.emoji_home_id),
+            ],
+            [
+                _button("📦 My listings", "menu:myads", "primary", settings.emoji_ads_id),
+                _button("🌐 Language", "menu:language"),
+            ],
+            [
+                _button("💬 Support", "menu:support", "success"),
+                _button("💎 Help & rules", "menu:help", "primary", settings.emoji_help_id),
+            ],
+        ]
+        if is_admin:
+            rows.append([_button("👑 Admin dashboard", "admin:home", "success", settings.emoji_admin_id)])
+    elif language == "fa":
+        rows = [
+            [
+                _button("🪄 ثبت آگهی", "menu:newad", "primary", settings.emoji_add_id),
+                _button("🔎 جست‌وجو", "menu:search", "primary", settings.emoji_home_id),
+            ],
+            [
+                _button("📦 آگهی‌های من", "menu:myads", "primary", settings.emoji_ads_id),
+                _button("🌐 تغییر زبان", "menu:language"),
+            ],
+            [
+                _button("💬 پشتیبانی", "menu:support", "success"),
+                _button("💎 راهنما و قوانین", "menu:help", "primary", settings.emoji_help_id),
+            ],
+        ]
+        if is_admin:
+            rows.append([_button("👑 پنل مدیریت", "admin:home", "success", settings.emoji_admin_id)])
+    else:
+        rows = [
+            [
+                _button(t(language, "post"), "menu:newad", "primary", settings.emoji_add_id),
+                _button(t(language, "browse"), "menu:search", "primary", settings.emoji_home_id),
+            ],
+            [
+                _button(t(language, "my_ads"), "menu:myads", "primary", settings.emoji_ads_id),
+                _button(t(language, "language"), "menu:language"),
+            ],
+            [
+                _button(t(language, "support"), "menu:support", "success"),
+                _button(t(language, "help"), "menu:help", "primary", settings.emoji_help_id),
+            ],
+        ]
+        if is_admin:
+            rows.append([_button(t(language, "admin"), "admin:home", "success", settings.emoji_admin_id)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
 
 def moderation_keyboard(ad_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
