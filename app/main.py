@@ -10,9 +10,10 @@ from aiogram.types import (
 )
 
 from app.config import settings
-from app.database import create_pool, ensure_user, expire_due_ads
+from app.database import create_pool, expire_due_ads, record_user_interaction
 from app.handlers import ads, admin, start, support
 from app.i18n import LANGUAGES, t
+from app.telemetry import classify_interaction
 
 
 def public_commands(language: str = "en") -> list[BotCommand]:
@@ -106,12 +107,49 @@ async def main() -> None:
     except Exception:
         logging.exception("Could not configure Telegram command menu")
 
+    async def notify_first_start(user) -> None:
+        username = f"@{user.username}" if user.username else "بدون یوزرنیم"
+        display_name = " ".join(
+            part for part in (user.first_name, user.last_name) if part
+        ) or "نام ثبت نشده"
+        notice = (
+            "🆕 <b>کاربر جدید ربات را Start کرد</b>\n"
+            f"👤 نام: {__import__('html').escape(display_name)}\n"
+            f"🔗 یوزرنیم: {__import__('html').escape(username)}\n"
+            f"🆔 شناسه: <code>{user.id}</code>\n"
+            f"🌐 زبان تلگرام: {__import__('html').escape(user.language_code or 'نامشخص')}"
+        )
+        for owner_id in settings.owner_id_set:
+            try:
+                await bot.send_message(owner_id, notice, parse_mode="HTML")
+            except Exception:
+                logging.debug("Could not send first-start notice to owner %s", owner_id)
+
     @dp.update.middleware()
     async def inject_db(handler, event, data):
         data["db"] = db
         user = getattr(event, "from_user", None)
-        if user:
-            await ensure_user(db, user.id, user.username)
+        interaction = classify_interaction(event)
+        if user and interaction:
+            category, action, details, is_start = interaction
+            try:
+                _, first_start = await record_user_interaction(
+                    db,
+                    user.id,
+                    user.username,
+                    user.first_name,
+                    user.last_name,
+                    user.language_code,
+                    category,
+                    action,
+                    details,
+                    is_start=is_start,
+                )
+                if first_start:
+                    asyncio.create_task(notify_first_start(user))
+            except Exception:
+                # Telemetry must never prevent the actual bot interaction.
+                logging.exception("Could not record interaction for user %s", user.id)
         return await handler(event, data)
 
     dp.include_router(start.router)
