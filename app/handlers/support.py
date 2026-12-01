@@ -290,6 +290,10 @@ async def relay_support_reply(message: Message, db) -> bool:
             "UPDATE support_tickets SET updated_at = NOW() WHERE id = $1",
             mapping["ticket_id"],
         )
+        await log_user_event(
+            db, sender_id, "support", "ticket_reply_relayed",
+            {"ticket_id": mapping["ticket_id"]},
+        )
         await message.answer("✅ Delivered through Aryashop Support.")
     except Exception:
         await message.answer(
