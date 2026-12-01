@@ -166,8 +166,8 @@ def admin_dashboard(is_owner: bool = False):
     ]
     if is_owner:
         rows.append([
-            _button("👥 Users & profiles", "admin:users:0", "primary"),
-            _button("📚 Activity log", "admin:activity:all:0", "success"),
+            _button("👥 کاربران و پروفایل‌ها", "admin:users:0", "primary"),
+            _button("📚 گزارش فعالیت‌ها", "admin:activity:all:0", "success"),
         ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
