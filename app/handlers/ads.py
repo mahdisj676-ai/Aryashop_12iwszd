@@ -329,7 +329,9 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
         except Exception:
             log.debug("Could not notify staff %s about listing %s", staff_id, ad_id)
     if staff_ids:
-        asyncio.create_task(asyncio.gather(*[notify_staff(staff_id) for staff_id in staff_ids]))
+        async def notify_all_staff() -> None:
+            await asyncio.gather(*(notify_staff(staff_id) for staff_id in staff_ids))
+        asyncio.create_task(notify_all_staff())
     if settings.owner_id_set:
         asyncio.create_task(notify_owners_new_listing(event.bot, db, user.id, ad_id, len(items)))
 
