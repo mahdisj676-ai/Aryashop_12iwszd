@@ -470,6 +470,14 @@ async def browse_media_callback(callback: CallbackQuery, db):
 
 async def show_search_results(target: Message, db, query: str, language: str) -> None:
     results = await search_approved_ads(db, query, 5)
+    if target.from_user:
+        try:
+            await log_user_event(
+                db, target.from_user.id, "search", "search_performed",
+                {"query_length": len(query), "result_count": len(results)},
+            )
+        except Exception:
+            log.debug("Could not record search event for user %s", target.from_user.id)
     await send_listing_results(target, results, language)
 
 
@@ -612,6 +620,10 @@ async def relay_advertiser_reply(message: Message, db) -> None:
         await create_contact_thread(
             db, recipient_id, forwarded.message_id, thread["ad_id"],
             thread["advertiser_id"], thread["interested_user_id"],
+        )
+        await log_user_event(
+            db, sender_id, "contact", "message_relayed",
+            {"ad_id": thread["ad_id"]},
         )
         await message.answer("✅ Your reply was delivered through Aryashop.")
     except Exception:
