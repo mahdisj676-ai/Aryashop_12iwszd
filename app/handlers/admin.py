@@ -754,6 +754,10 @@ def _activity_keyboard(category: str, offset: int, total: int, count: int):
         ],
         [
             InlineKeyboardButton(text="تماس", callback_data="admin:activity:contact:0"),
+            InlineKeyboardButton(text="گزارش", callback_data="admin:activity:report:0"),
+            InlineKeyboardButton(text="زبان", callback_data="admin:activity:language:0"),
+        ],
+        [
             InlineKeyboardButton(text="مدیریت", callback_data="admin:activity:admin:0"),
             InlineKeyboardButton(text="سایر", callback_data="admin:activity:interaction:0"),
         ],
