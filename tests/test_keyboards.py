@@ -77,3 +77,14 @@ def test_persistent_menu_layout_is_compact_for_mobile():
     markup = persistent_menu(is_admin=True, language="fa")
     row_sizes = [len(row) for row in markup.keyboard]
     assert row_sizes == [1, 2, 2, 2, 1]
+
+
+def test_user_management_buttons_are_owner_only():
+    owner_buttons = all_inline_buttons(admin_dashboard(is_owner=True))
+    staff_buttons = all_inline_buttons(admin_dashboard(is_owner=False))
+    owner_callbacks = {button.callback_data for button in owner_buttons}
+    staff_callbacks = {button.callback_data for button in staff_buttons}
+    assert "admin:users:0" in owner_callbacks
+    assert "admin:activity:all:0" in owner_callbacks
+    assert "admin:users:0" not in staff_callbacks
+    assert "admin:activity:all:0" not in staff_callbacks
