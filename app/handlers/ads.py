@@ -345,13 +345,19 @@ async def notify_owners_new_listing(bot, db, user_id: int, ad_id: int, attachmen
             value for value in (profile["first_name"], profile["last_name"]) if value
         ) or "نام ثبت نشده"
         username = f"@{profile['username']}" if profile["username"] else "بدون یوزرنیم"
-        started = profile["started_at"].strftime("%Y-%m-%d %H:%M UTC") if profile["started_at"] else "ثبت نشده"
+        started = profile["started_at"].strftime("%Y-%m-%d %H:%M") if profile["started_at"] else "ثبت نشده"
+        first_seen = profile["first_seen_at"].strftime("%Y-%m-%d %H:%M") if profile["first_seen_at"] else "ثبت نشده"
+        last_seen = profile["last_seen_at"].strftime("%Y-%m-%d %H:%M") if profile["last_seen_at"] else "ثبت نشده"
         notice = (
             f"📥 <b>آگهی جدید ثبت شد · #{ad_id}</b>\n"
             f"👤 نام: {escape(display_name)}\n"
             f"🔗 یوزرنیم: {escape(username)}\n"
             f"🆔 شناسه کاربر: <code>{user_id}</code>\n"
-            f"🕒 اولین Start: {escape(started)}\n"
+            f"🌐 زبان تلگرام: {escape(profile['language_code'] or 'نامشخص')}\n"
+            f"🗓 اولین مشاهده: {escape(first_seen)}\n"
+            f"🚀 اولین Start: {escape(started)}\n"
+            f"🕓 آخرین فعالیت: {escape(last_seen)}\n"
+            f"🔁 Start: {profile['start_count']} · تعامل: {profile['interaction_count']}\n"
             f"📦 تعداد کل آگهی‌ها: <b>{profile['ad_count']}</b>\n"
             f"📎 فایل‌های پیوست: <b>{attachment_count}</b>"
         )
