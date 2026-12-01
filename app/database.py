@@ -167,49 +167,44 @@ async def record_user_interaction(
     details: dict,
     is_start: bool = False,
 ) -> tuple[bool, bool]:
-    """Update a minimal public Telegram profile and append a content-free activity event."""
-    async with pool.acquire() as conn:
-        async with conn.transaction():
-            # Serialize first-seen/start detection per user without blocking other users.
-            await conn.execute("SELECT pg_advisory_xact_lock($1)", user_id)
-            previous = await conn.fetchrow(
-                "SELECT started_at FROM users WHERE user_id = $1 FOR UPDATE",
-                user_id,
+    """Update a minimal public Telegram profile and append a content-free event in one DB round trip."""
+    row = await pool.fetchrow(
+        """
+        WITH saved_user AS (
+            INSERT INTO users(
+                user_id, username, first_name, last_name, language_code,
+                first_seen_at, last_seen_at, started_at, start_count,
+                interaction_count
             )
-            is_new = previous is None
-            first_start = bool(is_start and (previous is None or previous["started_at"] is None))
-            await conn.execute(
-                """
-                INSERT INTO users(
-                    user_id, username, first_name, last_name, language_code,
-                    first_seen_at, last_seen_at, started_at, start_count,
-                    interaction_count
-                )
-                VALUES(
-                    $1, $2, $3, $4, $5, NOW(), NOW(),
-                    CASE WHEN $6 THEN NOW() ELSE NULL END,
-                    CASE WHEN $6 THEN 1 ELSE 0 END, 1
-                )
-                ON CONFLICT(user_id) DO UPDATE SET
-                    username = EXCLUDED.username,
-                    first_name = EXCLUDED.first_name,
-                    last_name = EXCLUDED.last_name,
-                    language_code = EXCLUDED.language_code,
-                    last_seen_at = NOW(),
-                    started_at = COALESCE(users.started_at, EXCLUDED.started_at),
-                    start_count = users.start_count + CASE WHEN $6 THEN 1 ELSE 0 END,
-                    interaction_count = users.interaction_count + 1
-                """,
-                user_id, username, first_name, last_name, language_code, is_start,
+            VALUES(
+                $1, $2, $3, $4, $5, NOW(), NOW(),
+                CASE WHEN $6::boolean THEN NOW() ELSE NULL END,
+                CASE WHEN $6::boolean THEN 1 ELSE 0 END, 1
             )
-            await conn.execute(
-                """
-                INSERT INTO activity_logs(user_id, category, action, details)
-                VALUES($1, $2, $3, $4::jsonb)
-                """,
-                user_id, category[:40], action[:80], json.dumps(details),
-            )
-    return is_new, first_start
+            ON CONFLICT(user_id) DO UPDATE SET
+                username = EXCLUDED.username,
+                first_name = EXCLUDED.first_name,
+                last_name = EXCLUDED.last_name,
+                language_code = EXCLUDED.language_code,
+                last_seen_at = NOW(),
+                started_at = COALESCE(users.started_at, EXCLUDED.started_at),
+                start_count = users.start_count + CASE WHEN $6::boolean THEN 1 ELSE 0 END,
+                interaction_count = users.interaction_count + 1
+            RETURNING user_id, start_count, (xmax = 0) AS is_new
+        ),
+        logged AS (
+            INSERT INTO activity_logs(user_id, category, action, details)
+            SELECT user_id, $7, $8, $9::jsonb FROM saved_user
+            RETURNING id
+        )
+        SELECT saved_user.is_new,
+               ($6::boolean AND saved_user.start_count = 1) AS first_start
+        FROM saved_user CROSS JOIN logged
+        """,
+        user_id, username, first_name, last_name, language_code,
+        is_start, category[:40], action[:80], json.dumps(details),
+    )
+    return bool(row["is_new"]), bool(row["first_start"])
 
 
 async def log_user_event(
