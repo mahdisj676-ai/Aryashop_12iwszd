@@ -557,7 +557,7 @@ async def submit_rejection_reason(message: Message, state: FSMContext, db) -> No
         )
 
 
-@router.message(F.chat.type == "private")
+@router.message(F.chat.type == "private", F.text, ~F.text.startswith("/"))
 async def fallback_private(message: Message) -> None:
     if message.text and not message.text.startswith("/"):
         await message.answer("✨ Use /start to open the Aryashop main menu.")
