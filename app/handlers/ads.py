@@ -1,4 +1,5 @@
 from html import escape
+import asyncio
 import logging
 import re
 
@@ -22,6 +23,8 @@ from app.database import (
     get_user_ads,
     get_user_language,
     ensure_user,
+    get_user_admin_profile,
+    log_user_event,
     search_approved_ads,
 )
 from app.i18n import t
@@ -302,19 +305,61 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
         reply_markup=main_menu(False, language),
     )
 
+    try:
+        await log_user_event(
+            db, user.id, "ads", "listing_created",
+            {"ad_id": ad_id, "attachments": len(items)},
+        )
+    except Exception:
+        log.exception("Could not record listing event %s", ad_id)
+
+    # Keep the review queue compact: media is fetched only when a moderator asks for it.
     staff_ids = await get_staff_ids(db, settings.owner_id_set)
-    for staff_id in staff_ids:
+    async def notify_staff(staff_id: int) -> None:
         try:
-            if items:
-                await send_media_items(event.bot, staff_id, items)
             await event.bot.send_message(
                 staff_id,
-                f"🆕 <b>New listing #{ad_id}</b>\n\n{escape(data['body'][:3000])}\n\nMedia: {len(items)}",
+                f"🆕 <b>NEW LISTING · #{ad_id}</b>\n\n"
+                f"{escape(data['body'][:2500])}\n\n"
+                f"📎 Attachments: <b>{len(items)}</b>\n"
+                "Media preview is available from the review buttons.",
                 parse_mode="HTML",
                 reply_markup=moderation_keyboard(ad_id),
             )
         except Exception:
-            continue
+            log.debug("Could not notify staff %s about listing %s", staff_id, ad_id)
+    if staff_ids:
+        asyncio.create_task(asyncio.gather(*[notify_staff(staff_id) for staff_id in staff_ids]))
+    if settings.owner_id_set:
+        asyncio.create_task(notify_owners_new_listing(event.bot, db, user.id, ad_id, len(items)))
+
+
+async def notify_owners_new_listing(bot, db, user_id: int, ad_id: int, attachment_count: int) -> None:
+    try:
+        profile = await get_user_admin_profile(db, user_id)
+        if not profile:
+            return
+        display_name = " ".join(
+            value for value in (profile["first_name"], profile["last_name"]) if value
+        ) or "نام ثبت نشده"
+        username = f"@{profile['username']}" if profile["username"] else "بدون یوزرنیم"
+        started = profile["started_at"].strftime("%Y-%m-%d %H:%M UTC") if profile["started_at"] else "ثبت نشده"
+        notice = (
+            f"📥 <b>آگهی جدید ثبت شد · #{ad_id}</b>\n"
+            f"👤 نام: {escape(display_name)}\n"
+            f"🔗 یوزرنیم: {escape(username)}\n"
+            f"🆔 شناسه کاربر: <code>{user_id}</code>\n"
+            f"🕒 اولین Start: {escape(started)}\n"
+            f"📦 تعداد کل آگهی‌ها: <b>{profile['ad_count']}</b>\n"
+            f"📎 فایل‌های پیوست: <b>{attachment_count}</b>"
+        )
+        for owner_id in settings.owner_id_set:
+            try:
+                await bot.send_message(owner_id, notice, parse_mode="HTML")
+            except Exception:
+                log.debug("Could not send listing profile notice to owner %s", owner_id)
+    except Exception:
+        log.exception("Could not build owner notice for listing %s", ad_id)
 
 
 async def begin_search(message: Message, state: FSMContext, db) -> None:
