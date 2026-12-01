@@ -14,6 +14,8 @@ A colorful Telegram classifieds bot with manual moderation, multi-channel publis
 - Rejection reasons are retained and shown in My Listings
 - In-bot support tickets, agent inbox, ticket claiming, two-way replies and ticket closure
 - Admin dashboard for analytics, moderation queue, channels, team roles, reports, support inbox and recent listings
+- Owner-only user directory with Telegram profile metadata, first-start/last-seen dates, activity counts and listing history
+- Categorized private-chat activity log; new-user starts and new-listing account summaries are sent to primary owners
 - Multiple destination channels
 - Search approved listings and browse personal listing status
 - Public username or private two-way advertiser contact relay
@@ -46,6 +48,12 @@ Never commit .env, bot tokens, database passwords, Telegram login codes or priva
 ## Telegram UI note
 
 Bot inline buttons support Telegram's predefined blue primary, green success, and red danger styles. Arbitrary glass/gradient fills are not provided by the regular Bot API; those require a separately hosted Telegram Mini App.
+
+## Owner-only user records and activity log
+
+Only IDs configured in `OWNER_IDS` can open the user directory, full user profiles and activity history. The directory stores Telegram-provided account metadata (user ID, public username, display name and Telegram language), first-seen/first-Start dates, last activity, Start count, interaction count and listing history.
+
+Private-chat events are categorized by command, menu action, callback route and message type. Message text, captions, uploaded file contents and phone numbers are not copied into the activity log. Listing text and any public contact explicitly supplied for an advertisement remain stored as part of that listing. Owners receive a notice for a user's first /start and each newly submitted listing. Use `/user USER_ID` or `/user @username` to look up a profile.
 
 ## Mini App and API foundation
 
