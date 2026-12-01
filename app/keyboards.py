@@ -156,13 +156,19 @@ def contact_keyboard(bot_username: str, ad_id: int, language: str = "en"):
     ])
 
 
-def admin_dashboard():
-    return InlineKeyboardMarkup(inline_keyboard=[
+def admin_dashboard(is_owner: bool = False):
+    rows = [
         [_button("📊 Overview", "admin:stats", "primary"), _button("🕒 Pending ads", "admin:pending", "success")],
         [_button("💬 Support inbox", "admin:support", "success"), _button("🚩 Reports", "admin:reports", "danger")],
         [_button("📣 Channels", "admin:channels", "primary"), _button("🛡️ Team & roles", "admin:team", "primary")],
         [_button("🧾 Recent ads", "admin:recent", "primary"), _button("🔄 Refresh", "admin:home", "success")],
-    ])
+    ]
+    if is_owner:
+        rows.append([
+            _button("👥 Users & profiles", "admin:users:0", "primary"),
+            _button("📚 Activity log", "admin:activity:all:0", "success"),
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def report_keyboard(report_id: int):
