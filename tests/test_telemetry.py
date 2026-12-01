@@ -47,3 +47,24 @@ def test_group_messages_are_not_logged_as_user_activity():
         text="/start",
     )
     assert classify_interaction(event) is None
+
+
+def test_persian_reply_keyboard_action_is_categorized():
+    event = SimpleNamespace(
+        from_user=SimpleNamespace(id=42),
+        chat=SimpleNamespace(type="private"),
+        text="🛍 مشاهده آگهی‌ها",
+    )
+    result = classify_interaction(event)
+    assert result == ("browse", "menu:browse", {"kind": "reply_menu", "item": "browse"}, False)
+
+
+def test_activity_schema_contains_user_profile_and_log_tables():
+    from app.database import SCHEMA
+
+    assert "CREATE TABLE IF NOT EXISTS activity_logs" in SCHEMA
+    assert "first_name TEXT" in SCHEMA
+    assert "first_seen_at TIMESTAMPTZ" in SCHEMA
+    assert "last_seen_at TIMESTAMPTZ" in SCHEMA
+    assert "started_at TIMESTAMPTZ" in SCHEMA
+    assert "interaction_count BIGINT" in SCHEMA
