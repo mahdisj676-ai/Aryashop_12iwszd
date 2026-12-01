@@ -162,7 +162,6 @@ async def record_user_interaction(
     first_name: str | None,
     last_name: str | None,
     language_code: str | None,
-    language: str,
     category: str,
     action: str,
     details: dict,
@@ -202,10 +201,6 @@ async def record_user_interaction(
                     interaction_count = users.interaction_count + 1
                 """,
                 user_id, username, first_name, last_name, language_code, is_start,
-            )
-            await conn.execute(
-                "UPDATE users SET language = $2 WHERE user_id = $1 AND $2 = ANY($3::text[])",
-                user_id, language, list(LANGUAGES),
             )
             await conn.execute(
                 """
