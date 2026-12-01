@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.i18n import LANGUAGES, t
+
 
 _COMMAND_CATEGORIES = {
     "/start": "account",
@@ -24,6 +26,22 @@ _CALLBACK_CATEGORIES = {
     "menu": "menu",
     "report": "report",
     "support": "support",
+}
+
+_MENU_ACTION_CATEGORIES = {
+    "browse": "browse",
+    "post": "ads",
+    "my_ads": "ads",
+    "search": "search",
+    "support": "support",
+    "language": "language",
+    "help": "other",
+    "admin": "admin",
+}
+_MENU_LABELS = {
+    t(language, key): key
+    for language in LANGUAGES
+    for key in _MENU_ACTION_CATEGORIES
 }
 
 
@@ -60,6 +78,14 @@ def classify_interaction(event) -> tuple[str, str, dict, bool] | None:
         return None
 
     text = (getattr(event, "text", None) or "").strip()
+    menu_key = _MENU_LABELS.get(text)
+    if menu_key:
+        return (
+            _MENU_ACTION_CATEGORIES[menu_key],
+            f"menu:{menu_key}",
+            {"kind": "reply_menu", "item": menu_key},
+            False,
+        )
     if text.startswith("/"):
         token = text.split(maxsplit=1)[0].split("@", 1)[0].lower()
         category = _COMMAND_CATEGORIES.get(token, "interaction")
