@@ -65,7 +65,10 @@ def classify_interaction(event) -> tuple[str, str, dict, bool] | None:
         raw = (getattr(event, "data", None) or "").strip()
         parts = raw.split(":")
         prefix = parts[0] if parts else "callback"
-        category = _CALLBACK_CATEGORIES.get(prefix, "other")
+        if prefix == "menu" and len(parts) > 1:
+            category = _MENU_ACTION_CATEGORIES.get(parts[1], "menu")
+        else:
+            category = _CALLBACK_CATEGORIES.get(prefix, "other")
         action = ":".join(parts[:2]) if len(parts) > 1 else prefix
         details = {"kind": "callback", "route": action[:64]}
         if len(parts) > 2 and parts[-1].isdigit():
