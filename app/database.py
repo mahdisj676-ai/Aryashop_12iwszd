@@ -437,19 +437,18 @@ async def get_dashboard_stats(pool: asyncpg.Pool) -> dict:
     row = await pool.fetchrow(
         """
         SELECT
-          COUNT(*)::int AS total,
-          COUNT(*) FILTER (WHERE status = 'pending')::int AS pending,
-          COUNT(*) FILTER (WHERE status = 'approved')::int AS approved,
-          COUNT(*) FILTER (WHERE status = 'rejected')::int AS rejected,
-          COUNT(*) FILTER (WHERE status = 'expired')::int AS expired
-        FROM ads
+            (SELECT COUNT(*) FROM ads)::int AS total,
+            (SELECT COUNT(*) FROM ads WHERE status = 'pending')::int AS pending,
+            (SELECT COUNT(*) FROM ads WHERE status = 'approved')::int AS approved,
+            (SELECT COUNT(*) FROM ads WHERE status = 'rejected')::int AS rejected,
+            (SELECT COUNT(*) FROM ads WHERE status = 'expired')::int AS expired,
+            (SELECT COUNT(*) FROM users)::int AS users,
+            (SELECT COUNT(*) FROM channels WHERE active = TRUE)::int AS channels,
+            (SELECT COUNT(*) FROM reports WHERE status = 'open')::int AS reports,
+            (SELECT COUNT(*) FROM support_tickets WHERE status = 'open')::int AS support
         """
     )
-    users = await pool.fetchval("SELECT COUNT(*) FROM users")
-    channels = await pool.fetchval("SELECT COUNT(*) FROM channels WHERE active = TRUE")
-    reports = await pool.fetchval("SELECT COUNT(*) FROM reports WHERE status = 'open'")
-    support = await pool.fetchval("SELECT COUNT(*) FROM support_tickets WHERE status = 'open'")
-    return {**dict(row), "users": users, "channels": channels, "reports": reports, "support": support}
+    return dict(row)
 
 
 async def get_pending_ads(pool: asyncpg.Pool, limit: int = 20, offset: int = 0):
