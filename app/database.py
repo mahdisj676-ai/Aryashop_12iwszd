@@ -12,6 +12,36 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS language_code TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS first_seen_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS start_count BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS interaction_count BIGINT NOT NULL DEFAULT 0;
+UPDATE users SET first_seen_at = created_at WHERE first_seen_at IS NULL;
+UPDATE users SET last_seen_at = created_at WHERE last_seen_at IS NULL;
+ALTER TABLE users ALTER COLUMN first_seen_at SET DEFAULT NOW();
+ALTER TABLE users ALTER COLUMN first_seen_at SET NOT NULL;
+ALTER TABLE users ALTER COLUMN last_seen_at SET DEFAULT NOW();
+ALTER TABLE users ALTER COLUMN last_seen_at SET NOT NULL;
+
+CREATE TABLE IF NOT EXISTS activity_logs (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
+    category TEXT NOT NULL,
+    action TEXT NOT NULL,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS users_last_seen_idx ON users(last_seen_at DESC);
+CREATE INDEX IF NOT EXISTS users_username_lower_idx ON users(LOWER(username));
+CREATE INDEX IF NOT EXISTS activity_logs_created_idx ON activity_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS activity_logs_category_created_idx ON activity_logs(category, created_at DESC);
+CREATE INDEX IF NOT EXISTS activity_logs_user_created_idx ON activity_logs(user_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS roles (
     user_id BIGINT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
     role TEXT NOT NULL CHECK (role IN ('admin', 'moderator', 'channel_manager', 'user'))
@@ -108,7 +138,7 @@ CREATE INDEX IF NOT EXISTS support_reply_map_ticket_idx ON support_reply_map(tic
 
 
 async def create_pool(database_url: str) -> asyncpg.Pool:
-    pool = await asyncpg.create_pool(database_url, min_size=1, max_size=10)
+    pool = await asyncpg.create_pool(database_url, min_size=2, max_size=20)
     async with pool.acquire() as conn:
         await conn.execute(SCHEMA)
     return pool
@@ -122,6 +152,192 @@ async def ensure_user(pool: asyncpg.Pool, user_id: int, username: str | None) ->
         """,
         user_id,
         username,
+    )
+
+
+async def record_user_interaction(
+    pool: asyncpg.Pool,
+    user_id: int,
+    username: str | None,
+    first_name: str | None,
+    last_name: str | None,
+    language_code: str | None,
+    language: str,
+    category: str,
+    action: str,
+    details: dict,
+    is_start: bool = False,
+) -> tuple[bool, bool]:
+    """Update a minimal public Telegram profile and append a content-free activity event."""
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            # Serialize first-seen/start detection per user without blocking other users.
+            await conn.execute("SELECT pg_advisory_xact_lock($1)", user_id)
+            previous = await conn.fetchrow(
+                "SELECT started_at FROM users WHERE user_id = $1 FOR UPDATE",
+                user_id,
+            )
+            is_new = previous is None
+            first_start = bool(is_start and (previous is None or previous["started_at"] is None))
+            await conn.execute(
+                """
+                INSERT INTO users(
+                    user_id, username, first_name, last_name, language_code,
+                    first_seen_at, last_seen_at, started_at, start_count,
+                    interaction_count
+                )
+                VALUES(
+                    $1, $2, $3, $4, $5, NOW(), NOW(),
+                    CASE WHEN $6 THEN NOW() ELSE NULL END,
+                    CASE WHEN $6 THEN 1 ELSE 0 END, 1
+                )
+                ON CONFLICT(user_id) DO UPDATE SET
+                    username = EXCLUDED.username,
+                    first_name = EXCLUDED.first_name,
+                    last_name = EXCLUDED.last_name,
+                    language_code = EXCLUDED.language_code,
+                    last_seen_at = NOW(),
+                    started_at = COALESCE(users.started_at, EXCLUDED.started_at),
+                    start_count = users.start_count + CASE WHEN $6 THEN 1 ELSE 0 END,
+                    interaction_count = users.interaction_count + 1
+                """,
+                user_id, username, first_name, last_name, language_code, is_start,
+            )
+            await conn.execute(
+                "UPDATE users SET language = $2 WHERE user_id = $1 AND $2 = ANY($3::text[])",
+                user_id, language, list(LANGUAGES),
+            )
+            await conn.execute(
+                """
+                INSERT INTO activity_logs(user_id, category, action, details)
+                VALUES($1, $2, $3, $4::jsonb)
+                """,
+                user_id, category[:40], action[:80], json.dumps(details),
+            )
+    return is_new, first_start
+
+
+async def log_user_event(
+    pool: asyncpg.Pool,
+    user_id: int,
+    category: str,
+    action: str,
+    details: dict | None = None,
+) -> None:
+    await pool.execute(
+        """
+        INSERT INTO activity_logs(user_id, category, action, details)
+        VALUES($1, $2, $3, $4::jsonb)
+        """,
+        user_id, category[:40], action[:80], json.dumps(details or {}),
+    )
+
+
+async def get_users_page(pool: asyncpg.Pool, limit: int = 8, offset: int = 0):
+    return await pool.fetch(
+        """
+        SELECT u.user_id, u.username, u.first_name, u.last_name,
+               u.created_at, u.started_at, u.last_seen_at,
+               u.start_count, u.interaction_count,
+               COUNT(a.id)::int AS ad_count
+        FROM users u
+        LEFT JOIN ads a ON a.user_id = u.user_id
+        GROUP BY u.user_id
+        ORDER BY u.last_seen_at DESC
+        LIMIT $1 OFFSET $2
+        """,
+        limit, offset,
+    )
+
+
+async def count_users(pool: asyncpg.Pool) -> int:
+    return await pool.fetchval("SELECT COUNT(*) FROM users")
+
+
+async def find_user_for_admin(pool: asyncpg.Pool, identifier: str):
+    value = identifier.strip()
+    if value.isdigit():
+        return await pool.fetchrow("SELECT * FROM users WHERE user_id = $1", int(value))
+    username = value.lstrip("@").lower()
+    if not username:
+        return None
+    return await pool.fetchrow(
+        "SELECT * FROM users WHERE LOWER(username) = $1",
+        username,
+    )
+
+
+async def get_user_admin_profile(pool: asyncpg.Pool, user_id: int):
+    return await pool.fetchrow(
+        """
+        SELECT u.*,
+               COUNT(a.id)::int AS ad_count,
+               COUNT(a.id) FILTER (WHERE a.status = 'pending')::int AS pending_ads,
+               COUNT(a.id) FILTER (WHERE a.status = 'approved')::int AS approved_ads,
+               COUNT(a.id) FILTER (WHERE a.status = 'rejected')::int AS rejected_ads,
+               COUNT(a.id) FILTER (WHERE a.status = 'expired')::int AS expired_ads,
+               (SELECT COUNT(*) FROM activity_logs l WHERE l.user_id = u.user_id)::int AS event_count,
+               (SELECT COUNT(*) FROM support_tickets t WHERE t.user_id = u.user_id)::int AS ticket_count
+        FROM users u
+        LEFT JOIN ads a ON a.user_id = u.user_id
+        WHERE u.user_id = $1
+        GROUP BY u.user_id
+        """,
+        user_id,
+    )
+
+
+async def get_user_ads_admin(pool: asyncpg.Pool, user_id: int, limit: int = 10):
+    return await pool.fetch(
+        """
+        SELECT id, status, public_contact, created_at, body, expires_at
+        FROM ads
+        WHERE user_id = $1
+        ORDER BY created_at DESC
+        LIMIT $2
+        """,
+        user_id, limit,
+    )
+
+
+async def get_activity_page(
+    pool: asyncpg.Pool,
+    category: str = "all",
+    limit: int = 10,
+    offset: int = 0,
+):
+    if category == "all":
+        return await pool.fetch(
+            """
+            SELECT l.id, l.user_id, l.category, l.action, l.details, l.created_at,
+                   u.username, u.first_name, u.last_name
+            FROM activity_logs l
+            LEFT JOIN users u ON u.user_id = l.user_id
+            ORDER BY l.created_at DESC
+            LIMIT $1 OFFSET $2
+            """,
+            limit, offset,
+        )
+    return await pool.fetch(
+        """
+        SELECT l.id, l.user_id, l.category, l.action, l.details, l.created_at,
+               u.username, u.first_name, u.last_name
+        FROM activity_logs l
+        LEFT JOIN users u ON u.user_id = l.user_id
+        WHERE l.category = $1
+        ORDER BY l.created_at DESC
+        LIMIT $2 OFFSET $3
+        """,
+        category, limit, offset,
+    )
+
+
+async def count_activity(pool: asyncpg.Pool, category: str = "all") -> int:
+    if category == "all":
+        return await pool.fetchval("SELECT COUNT(*) FROM activity_logs")
+    return await pool.fetchval(
+        "SELECT COUNT(*) FROM activity_logs WHERE category = $1",
+        category,
     )
 
 
