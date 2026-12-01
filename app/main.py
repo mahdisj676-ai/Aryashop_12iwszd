@@ -118,7 +118,7 @@ async def main() -> None:
             f"👤 نام: {html.escape(display_name)}\n"
             f"🔗 یوزرنیم: {__import__('html').escape(username)}\n"
             f"🆔 شناسه: <code>{user.id}</code>\n"
-            f"🌐 زبان تلگرام: {__import__('html').escape(user.language_code or 'نامشخص')}"
+            f"🌐 زبان تلگرام: {html.escape(user.language_code or 'نامشخص')}"
         )
         for owner_id in settings.owner_id_set:
             try:
