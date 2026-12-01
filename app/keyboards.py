@@ -120,6 +120,7 @@ def moderation_keyboard(ad_id: int) -> InlineKeyboardMarkup:
             _button("✅ Approve", f"ad:approve:{ad_id}", "success"),
             _button("⛔ Reject with reason", f"ad:reject:{ad_id}", "danger"),
         ],
+        [_button("📎 Preview attachments", f"admin:admedia:{ad_id}", "primary")],
         [_button("🚩 Report queue", "admin:reports", "primary")],
     ])
 
