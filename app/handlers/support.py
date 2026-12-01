@@ -17,6 +17,7 @@ from app.database import (
     get_user_language,
     list_open_support_tickets,
     save_support_reply_map,
+    log_user_event,
 )
 from app.keyboards import (
     admin_dashboard,
@@ -97,6 +98,10 @@ async def create_ticket_from_message(
         return
 
     ticket_id = await create_support_ticket(db, message.from_user.id, text)
+    try:
+        await log_user_event(db, message.from_user.id, "support", "ticket_created", {"ticket_id": ticket_id})
+    except Exception:
+        pass
     await state.clear()
     staff_ids = await get_staff_ids(db, settings.owner_id_set)
     delivered = 0
