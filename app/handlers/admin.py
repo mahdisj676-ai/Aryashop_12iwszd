@@ -11,6 +11,13 @@ from app.database import (
     add_channel,
     can_manage_channels,
     close_report,
+    count_users,
+    count_activity,
+    get_users_page,
+    get_activity_page,
+    find_user_for_admin,
+    get_user_admin_profile,
+    get_user_ads_admin,
     decode_media_items,
     get_ad,
     get_channels,
@@ -72,9 +79,9 @@ async def show_admin_home(target, db, user_id: int) -> None:
         "<i>Choose a section below to manage your marketplace.</i>"
     )
     if isinstance(target, Message):
-        await target.answer(summary, parse_mode="HTML", reply_markup=admin_dashboard())
+        await target.answer(summary, parse_mode="HTML", reply_markup=admin_dashboard(is_owner=user_id in settings.owner_id_set))
     elif target.message:
-        await target.message.answer(summary, parse_mode="HTML", reply_markup=admin_dashboard())
+        await target.message.answer(summary, parse_mode="HTML", reply_markup=admin_dashboard(is_owner=user_id in settings.owner_id_set))
 
 
 @router.message(Command("admin", "panel", "help_admin"))
@@ -554,3 +561,282 @@ async def submit_rejection_reason(message: Message, state: FSMContext, db) -> No
 async def fallback_private(message: Message) -> None:
     if message.text and not message.text.startswith("/"):
         await message.answer("✨ Use /start to open the Aryashop main menu.")
+
+
+# Owner-only user directory and activity ledger.
+OWNER_ACTIVITY_CATEGORIES = {
+    "all": "همه",
+    "account": "شروع و حساب",
+    "ads": "آگهی‌ها",
+    "support": "پشتیبانی",
+    "search": "جست‌وجو",
+    "browse": "مشاهده",
+    "language": "زبان",
+    "contact": "ارتباط",
+    "report": "گزارش",
+    "admin": "مدیریت",
+    "interaction": "سایر تعاملات",
+    "menu": "منو",
+    "other": "متفرقه",
+}
+
+
+def _owner_only(user_id: int) -> bool:
+    return user_id in settings.owner_id_set
+
+
+def _date_label(value) -> str:
+    return value.strftime("%Y-%m-%d %H:%M UTC") if value else "ثبت نشده"
+
+
+def _users_keyboard(rows, offset: int, total: int):
+    buttons = []
+    for row in rows:
+        username = f"@{row['username']}" if row["username"] else "بدون یوزرنیم"
+        name = " ".join(x for x in (row["first_name"], row["last_name"]) if x) or username
+        label = f"{name[:22]} · {row['user_id']}"
+        buttons.append([InlineKeyboardButton(
+            text=label[:60], callback_data=f"admin:user:{row['user_id']}:{offset}"
+        )])
+    nav = []
+    if offset > 0:
+        nav.append(InlineKeyboardButton(text="⬅️ قبلی", callback_data=f"admin:users:{max(0, offset-8)}"))
+    nav.append(InlineKeyboardButton(text=f"{min(offset+len(rows), total)}/{total}", callback_data="admin:users:noop"))
+    if offset + 8 < total:
+        nav.append(InlineKeyboardButton(text="بعدی ➡️", callback_data=f"admin:users:{offset+8}"))
+    if nav:
+        buttons.append(nav)
+    buttons.append([InlineKeyboardButton(text="📚 گزارش فعالیت‌ها", callback_data="admin:activity:all:0")])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+async def render_users_page(target: Message, db, offset: int = 0, edit: bool = False):
+    total = await count_users(db)
+    if total == 0:
+        text = "هنوز کاربری ثبت نشده."
+        if edit:
+            await target.edit_text(text)
+        else:
+            await target.answer(text)
+        return
+    offset = max(0, min(offset, max(total - 1, 0)))
+    rows = await get_users_page(db, 8, offset)
+    lines = [
+        f"• <code>{row['user_id']}</code> · "
+        f"{escape('@' + row['username'] if row['username'] else 'بدون یوزرنیم')} · "
+        f"آگهی: {row['ad_count']} · تعامل: {row['interaction_count']}"
+        for row in rows
+    ]
+    text = (
+        f"👥 <b>مدیریت کاربران · {offset+1} تا {min(offset+len(rows), total)} از {total}</b>\n\n"
+        + "\n".join(lines)
+        + "\n\nبرای جزئیات کامل روی کاربر بزن."
+    )
+    markup = _users_keyboard(rows, offset, total)
+    if edit:
+        await target.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    else:
+        await target.answer(text, parse_mode="HTML", reply_markup=markup)
+
+
+@router.callback_query(F.data.startswith("admin:users:"))
+async def admin_users_page(callback: CallbackQuery, db):
+    if not _owner_only(callback.from_user.id):
+        await callback.answer("فقط مالک اصلی به اطلاعات کاربران دسترسی دارد.", show_alert=True)
+        return
+    raw = callback.data.rsplit(":", 1)[1]
+    if raw == "noop":
+        await callback.answer()
+        return
+    try:
+        offset = int(raw)
+    except ValueError:
+        await callback.answer("صفحه نامعتبر است.", show_alert=True)
+        return
+    await callback.answer()
+    await render_users_page(callback.message, db, offset, edit=True)
+
+
+@router.callback_query(F.data.startswith("admin:user:"))
+async def admin_user_profile(callback: CallbackQuery, db):
+    if not _owner_only(callback.from_user.id):
+        await callback.answer("فقط مالک اصلی به اطلاعات کاربران دسترسی دارد.", show_alert=True)
+        return
+    parts = callback.data.split(":")
+    try:
+        user_id = int(parts[2])
+        offset = int(parts[3]) if len(parts) > 3 else 0
+    except (ValueError, IndexError):
+        await callback.answer("شناسه کاربر نامعتبر است.", show_alert=True)
+        return
+    await callback.answer()
+    await send_admin_user_profile(callback.message, db, user_id, offset)
+
+
+@router.callback_query(F.data.startswith("admin:userback:"))
+async def admin_user_back(callback: CallbackQuery, db):
+    if not _owner_only(callback.from_user.id):
+        await callback.answer("دسترسی غیرمجاز.", show_alert=True)
+        return
+    try:
+        offset = int(callback.data.rsplit(":", 1)[1])
+    except ValueError:
+        offset = 0
+    await callback.answer()
+    await render_users_page(callback.message, db, offset, edit=True)
+
+
+async def send_admin_user_profile(target: Message, db, user_id: int, back_offset: int = 0):
+    profile = await get_user_admin_profile(db, user_id)
+    if not profile:
+        await target.answer("کاربر پیدا نشد.")
+        return
+    username = f"@{profile['username']}" if profile["username"] else "بدون یوزرنیم"
+    display_name = " ".join(x for x in (profile["first_name"], profile["last_name"]) if x) or "ثبت نشده"
+    ads = await get_user_ads_admin(db, user_id, 8)
+    lines = [
+        f"👤 <b>پروفایل کاربر</b>",
+        f"🆔 شناسه: <code>{user_id}</code>",
+        f"🔗 یوزرنیم: {escape(username)}",
+        f"نام نمایشی: {escape(display_name)}",
+        f"🌐 زبان بات: {escape(profile['language'])} · زبان تلگرام: {escape(profile['language_code'] or 'نامشخص')}",
+        f"🗓 اولین مشاهده: {_date_label(profile['first_seen_at'] or profile['created_at'])}",
+        f"🚀 اولین Start: {_date_label(profile['started_at'])}",
+        f"🕓 آخرین فعالیت: {_date_label(profile['last_seen_at'])}",
+        f"🔁 تعداد Start: {profile['start_count']} · کل تعاملات: {profile['interaction_count']}",
+        f"📦 آگهی‌ها: {profile['ad_count']} کل | {profile['pending_ads']} در انتظار | {profile['approved_ads']} تأیید | {profile['rejected_ads']} رد | {profile['expired_ads']} منقضی",
+        f"💬 تیکت‌ها: {profile['ticket_count']} · رخدادهای ثبت‌شده: {profile['event_count']}",
+        "",
+        "<b>آخرین آگهی‌ها:</b>",
+    ]
+    if ads:
+        for ad in ads:
+            preview = escape(ad["body"][:75].replace("\n", " "))
+            lines.append(f"• <b>#{ad['id']}</b> · {escape(ad['status'])} · {_date_label(ad['created_at'])}\n  {preview}")
+    else:
+        lines.append("هنوز آگهی ثبت نکرده.")
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⬅️ بازگشت به کاربران", callback_data=f"admin:userback:{back_offset}")]
+    ])
+    await target.answer("\n".join(lines), parse_mode="HTML", reply_markup=keyboard)
+
+
+@router.message(Command("user"))
+async def admin_user_lookup(message: Message, db):
+    if not _owner_only(message.from_user.id):
+        await message.answer("⛔ فقط مالک اصلی به اطلاعات کاربران دسترسی دارد.")
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("روش استفاده: <code>/user 123456789</code> یا <code>/user @username</code>", parse_mode="HTML")
+        return
+    user = await find_user_for_admin(db, parts[1])
+    if not user:
+        await message.answer("کاربری با این شناسه یا یوزرنیم پیدا نشد.")
+        return
+    await send_admin_user_profile(message, db, user["user_id"])
+
+
+def _activity_keyboard(category: str, offset: int, total: int, count: int):
+    rows = [
+        [
+            InlineKeyboardButton(text="همه", callback_data="admin:activity:all:0"),
+            InlineKeyboardButton(text="حساب", callback_data="admin:activity:account:0"),
+            InlineKeyboardButton(text="آگهی", callback_data="admin:activity:ads:0"),
+        ],
+        [
+            InlineKeyboardButton(text="پشتیبانی", callback_data="admin:activity:support:0"),
+            InlineKeyboardButton(text="جست‌وجو", callback_data="admin:activity:search:0"),
+            InlineKeyboardButton(text="بازدید", callback_data="admin:activity:browse:0"),
+        ],
+        [
+            InlineKeyboardButton(text="تماس", callback_data="admin:activity:contact:0"),
+            InlineKeyboardButton(text="مدیریت", callback_data="admin:activity:admin:0"),
+            InlineKeyboardButton(text="سایر", callback_data="admin:activity:interaction:0"),
+        ],
+    ]
+    nav = []
+    if offset > 0:
+        nav.append(InlineKeyboardButton(text="⬅️ قبلی", callback_data=f"admin:activity:{category}:{max(0, offset-10)}"))
+    nav.append(InlineKeyboardButton(text=f"{min(offset+count, total)}/{total}", callback_data="admin:activity:noop"))
+    if offset + 10 < total:
+        nav.append(InlineKeyboardButton(text="بعدی ➡️", callback_data=f"admin:activity:{category}:{offset+10}"))
+    if nav:
+        rows.append(nav)
+    rows.append([InlineKeyboardButton(text="👥 فهرست کاربران", callback_data="admin:users:0")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def render_activity_page(target: Message, db, category: str = "all", offset: int = 0, edit: bool = False):
+    if category not in OWNER_ACTIVITY_CATEGORIES:
+        category = "all"
+    total = await count_activity(db, category)
+    if total == 0:
+        text = f"📚 <b>گزارش فعالیت · {OWNER_ACTIVITY_CATEGORIES[category]}</b>\n\nهنوز فعالیتی ثبت نشده."
+        markup = _activity_keyboard(category, 0, 0, 0)
+        if edit:
+            await target.edit_text(text, parse_mode="HTML", reply_markup=markup)
+        else:
+            await target.answer(text, parse_mode="HTML", reply_markup=markup)
+        return
+    offset = max(0, min(offset, max(total - 1, 0)))
+    rows = await get_activity_page(db, category, 10, offset)
+    lines = []
+    for row in rows:
+        details = row["details"] or {}
+        if isinstance(details, str):
+            try:
+                import json
+                details = json.loads(details)
+            except ValueError:
+                details = {}
+        person = f"@{row['username']}" if row["username"] else (row["first_name"] or "کاربر")
+        action = escape(row["action"])
+        extra = ""
+        if details.get("object_id"):
+            extra = f" · #{details['object_id']}"
+        elif details.get("command"):
+            extra = f" · <code>{escape(details['command'])}</code>"
+        lines.append(
+            f"• {_date_label(row['created_at'])}\n"
+            f"  <b>{escape(OWNER_ACTIVITY_CATEGORIES.get(row['category'], row['category']))}</b> · {action}{extra}\n"
+            f"  {escape(person)} · <code>{row['user_id'] or '—'}</code>"
+        )
+    text = f"📚 <b>گزارش فعالیت · {OWNER_ACTIVITY_CATEGORIES[category]}</b>\n\n" + "\n\n".join(lines)
+    markup = _activity_keyboard(category, offset, total, len(rows))
+    if edit:
+        await target.edit_text(text, parse_mode="HTML", reply_markup=markup)
+    else:
+        await target.answer(text, parse_mode="HTML", reply_markup=markup)
+
+
+@router.callback_query(F.data.startswith("admin:activity:"))
+async def admin_activity_page(callback: CallbackQuery, db):
+    if not _owner_only(callback.from_user.id):
+        await callback.answer("فقط مالک اصلی به گزارش فعالیت‌ها دسترسی دارد.", show_alert=True)
+        return
+    parts = callback.data.split(":")
+    if len(parts) > 2 and parts[2] == "noop":
+        await callback.answer()
+        return
+    category = parts[2] if len(parts) > 2 else "all"
+    try:
+        offset = int(parts[3]) if len(parts) > 3 else 0
+    except ValueError:
+        await callback.answer("صفحه نامعتبر است.", show_alert=True)
+        return
+    await callback.answer()
+    await render_activity_page(callback.message, db, category, offset, edit=True)
+
+
+@router.callback_query(F.data == "admin:activity:noop")
+async def admin_activity_noop(callback: CallbackQuery):
+    await callback.answer()
+
+
+@router.message(Command("activity"))
+async def admin_activity_command(message: Message, db):
+    if not _owner_only(message.from_user.id):
+        await message.answer("⛔ فقط مالک اصلی به گزارش فعالیت‌ها دسترسی دارد.")
+        return
+    await render_activity_page(message, db)
