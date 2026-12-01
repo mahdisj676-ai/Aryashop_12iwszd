@@ -114,7 +114,7 @@ async def main() -> None:
             part for part in (user.first_name, user.last_name) if part
         ) or "نام ثبت نشده"
         notice = (
-            "🆕 <b>کاربر جدید ربات را Start کرد</b>\n"
+            "🚀 <b>اولین Start ثبت‌شده برای کاربر</b>\n"
             f"👤 نام: {html.escape(display_name)}\n"
             f"🔗 یوزرنیم: {__import__('html').escape(username)}\n"
             f"🆔 شناسه: <code>{user.id}</code>\n"
