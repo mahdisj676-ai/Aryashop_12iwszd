@@ -586,7 +586,7 @@ def _owner_only(user_id: int) -> bool:
 
 
 def _date_label(value) -> str:
-    return value.strftime("%Y-%m-%d %H:%M UTC") if value else "ثبت نشده"
+    return value.strftime("%Y-%m-%d %H:%M") if value else "ثبت نشده"
 
 
 def _users_keyboard(rows, offset: int, total: int):
