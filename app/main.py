@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import html
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -114,7 +115,7 @@ async def main() -> None:
         ) or "نام ثبت نشده"
         notice = (
             "🆕 <b>کاربر جدید ربات را Start کرد</b>\n"
-            f"👤 نام: {__import__('html').escape(display_name)}\n"
+            f"👤 نام: {html.escape(display_name)}\n"
             f"🔗 یوزرنیم: {__import__('html').escape(username)}\n"
             f"🆔 شناسه: <code>{user.id}</code>\n"
             f"🌐 زبان تلگرام: {__import__('html').escape(user.language_code or 'نامشخص')}"
