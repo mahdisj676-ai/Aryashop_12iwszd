@@ -711,10 +711,10 @@ async def send_admin_user_profile(target: Message, db, user_id: int, back_offset
     ]
     if ads:
         for ad in ads:
-            preview = escape(ad["body"][:75].replace("\\n", " "))
+            preview = escape(ad["body"][:75].replace("\n", " "))
             contact = f" · راه ارتباطی: {escape(ad['public_contact'])}" if ad["public_contact"] else ""
             lines.append(
-                f"• <b>#{ad['id']}</b> · {escape(ad['status'])} · {_date_label(ad['created_at'])}{contact}\\n  {preview}"
+                f"• <b>#{ad['id']}</b> · {escape(ad['status'])} · {_date_label(ad['created_at'])}{contact}\n  {preview}"
             )
     else:
         lines.append("هنوز آگهی ثبت نکرده.")
