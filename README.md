@@ -53,7 +53,7 @@ Bot inline buttons support Telegram's predefined blue primary, green success, an
 
 Only IDs configured in `OWNER_IDS` can open the user directory, full user profiles and activity history. The directory stores Telegram-provided account metadata (user ID, public username, display name and Telegram language), first-seen/first-Start dates, last activity, Start count, interaction count and listing history.
 
-Private-chat events are categorized by command, menu action, callback route and message type. Message text, captions, uploaded file contents and phone numbers are not copied into the activity log. Listing text and any public contact explicitly supplied for an advertisement remain stored as part of that listing. Owners receive a notice for a user's first /start and each newly submitted listing. Use `/user USER_ID` or `/user @username` to look up a profile.
+Private-chat events are categorized by command, menu action, callback route and message type. Message text, captions, uploaded file contents and phone numbers are not copied into the activity log. Listing text and any public contact explicitly supplied for an advertisement remain stored as part of that listing. Owners receive a notice for a user's first /start and each newly submitted listing. Use `/user USER_ID` or `/user @username` to look up a profile. For accounts that existed before this update, first-seen dates are backfilled from the existing user record; historical /start dates and old activity events cannot be reconstructed, so Start and interaction counters begin accumulating after this tracking update is deployed.
 
 ## Mini App and API foundation
 
