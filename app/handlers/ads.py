@@ -27,7 +27,7 @@ from app.database import (
     search_approved_ads,
 )
 from app.i18n import t
-from app.keyboards import main_menu, media_step_keyboard, moderation_keyboard, contact_keyboard, category_keyboard
+from app.keyboards import main_menu, media_step_keyboard, moderation_keyboard, contact_keyboard
 from app.moderation import listing_rejection_reason
 from app.media import send_media_items
 
@@ -46,7 +46,6 @@ MAX_MEDIA_ITEMS = 10
 log = logging.getLogger(__name__)
 class AdForm(StatesGroup):
     body = State()
-    category = State()
     media = State()
 
 
@@ -60,12 +59,12 @@ async def begin_ad(message: Message, state: FSMContext, db) -> None:
     await state.set_state(AdForm.body)
     language = await get_user_language(db, message.from_user.id)
     prompt = (
-        "🪄 <b>NEW LISTING · 1/3</b>\n\n"
+        "🪄 <b>NEW LISTING · 1/2</b>\n\n"
         "✍️ Send your listing text (10–3000 characters).\n"
         "Add a title, price, location and useful details.\n\n"
         "🔒 Never include passwords, login codes or private credentials."
         if language == "en" else
-        "🪄 <b>ثبت آگهی جدید · مرحله ۱ از ۳</b>\n\n"
+        "🪄 <b>ثبت آگهی جدید · مرحله ۱ از ۲</b>\n\n"
         "✍️ متن آگهی رو بفرست (۱۰ تا ۳۰۰۰ کاراکتر).\n"
         "عنوان، قیمت، موقعیت و توضیحات کاربردی رو بنویس.\n\n"
         "🔒 رمز، کد ورود یا اطلاعات خصوصی رو منتشر نکن."
@@ -115,41 +114,16 @@ async def ad_body(message: Message, state: FSMContext, db) -> None:
         return
 
     await state.update_data(body=body, media_items=[])
-    await state.set_state(AdForm.category)
-    prompt_text = (
-        "🗂 <b>NEW LISTING · 2/3</b>\n\nChoose the category for your listing."
-        if language == "en" else
-        "🗂 <b>ثبت آگهی · مرحله ۲ از ۳</b>\n\nدسته‌بندی مناسب آگهی رو انتخاب کن."
-    )
-    await message.answer(
-        prompt_text, parse_mode="HTML", reply_markup=category_keyboard(language)
-    )
-
-
-@router.callback_query(F.data.startswith("adcat:"))
-async def choose_ad_category(callback: CallbackQuery, state: FSMContext, db) -> None:
-    if await state.get_state() != AdForm.category.state:
-        await callback.answer("No active category step.", show_alert=True)
-        return
-    category = callback.data.split(":", 1)[1]
-    allowed = {"electronics", "vehicles", "property", "services", "gaming", "other"}
-    if category not in allowed:
-        await callback.answer("Invalid category.", show_alert=True)
-        return
-    await state.update_data(category=category)
     await state.set_state(AdForm.media)
-    language = await get_user_language(db, callback.from_user.id)
     prompt_text = (
-        "📸 <b>NEW LISTING · 3/3</b>\n\nSend up to 10 photos, videos, documents, animations or audio files.\nWhen finished, tap <b>Finish media</b>."
+        "📸 <b>NEW LISTING · 2/2</b>\\n\\nSend up to 10 photos, videos, documents, animations or audio files.\\nWhen finished, tap <b>Finish media</b>."
         if language == "en" else
-        "📸 <b>ثبت آگهی · مرحله ۳ از ۳</b>\n\nتا ۱۰ عکس، ویدئو، فایل، گیف یا فایل صوتی بفرست.\nوقتی تموم شد، روی <b>پایان فایل‌ها</b> بزن."
+        "📸 <b>ثبت آگهی · مرحله ۲ از ۲</b>\\n\\nتا ۱۰ عکس، ویدئو، فایل، گیف یا فایل صوتی بفرست.\\nوقتی تموم شد، روی <b>پایان فایل‌ها</b> بزن."
     )
-    prompt = await callback.message.answer(
+    prompt = await message.answer(
         prompt_text, parse_mode="HTML", reply_markup=media_step_keyboard(False, language)
     )
     await state.update_data(media_prompt_message_id=prompt.message_id)
-    await callback.answer()
-
 
 
 @router.message(AdForm.media, F.text)
@@ -214,14 +188,12 @@ async def ad_media(message: Message, state: FSMContext, db) -> None:
 
 async def proceed_to_contact(callback: CallbackQuery, state: FSMContext, db) -> None:
     data = await state.get_data()
-    if not data.get("body") or not data.get("category"):
-        await callback.answer("Listing details are incomplete.", show_alert=True)
+    if not data.get("body"):
+        await callback.answer("No active listing.", show_alert=True)
         return
-    # Never accept a free-form username: use only the username Telegram reports
-    # for the account that owns this listing. Without one, in-bot contact remains available.
+    # Public contact is always derived from Telegram's sender profile.
     contact = telegram_public_contact(callback.from_user.username)
     await save_ad(callback, state, db, contact)
-    await callback.answer()
 
 
 @router.callback_query(F.data.in_({"admedia:done", "admedia:skip"}))
@@ -254,7 +226,6 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
         language = await get_user_language(db, user.id)
         ad_id = await create_ad(
             db, user.id, data["body"], data.get("media_items", []), contact,
-            data.get("category", "other"),
         )
     except (ValueError, PermissionError) as exc:
         reason = str(exc)
