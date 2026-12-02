@@ -71,8 +71,8 @@ def test_shared_phone_is_not_sent_when_no_owner_is_configured():
 
 def test_verification_prompt_uses_real_line_breaks():
     prompt = PHONE_MESSAGES["fa"]["prompt"]
-    assert "\\n" in prompt
-    assert "\\\\n" not in prompt
+    assert "\n" in prompt
+    assert "\\n" not in prompt
 
 
 def test_owner_phone_notice_uses_real_line_breaks():
@@ -87,5 +87,5 @@ def test_owner_phone_notice_uses_real_line_breaks():
 
     assert delivered is True
     notice = bot.sent[0][1]
-    assert "\\n" in notice
-    assert "\\\\n" not in notice
+    assert "\n" in notice
+    assert "\\n" not in notice
