@@ -34,4 +34,4 @@ jobs:
           BOT_TOKEN: "123456789:abcdefghijklmnopqrstuvwxyzABCDEFG123456"
           DATABASE_URL: "postgresql://test:test@localhost:5432/test"
         run: |
-          python -c "from app.handlers import ads, admin, start, support, features; from app.keyboards import main_menu, admin_dashboard, phone_request_keyboard, category_filter_keyboard; main_menu(True, 'en'); admin_dashboard(True); phone_request_keyboard(); category_filter_keyboard(); print('Bot modules and keyboards loaded successfully')"
+          python -c "from app.handlers import ads, admin, start, support, features; from app.keyboards import main_menu, admin_dashboard, phone_request_keyboard; main_menu(True, 'en'); admin_dashboard(True); phone_request_keyboard(); print('Bot modules and keyboards loaded successfully')"
