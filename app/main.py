@@ -69,7 +69,6 @@ def public_commands(language: str = "en") -> list[BotCommand]:
         ("myads", t(language, "cmd_myads")),
         ("search", t(language, "cmd_search")),
         ("support", t(language, "cmd_support")),
-        ("favorites", "View saved listings"),
         ("language", t(language, "cmd_language")),
     ]
     return [BotCommand(command=command, description=description) for command, description in items]
