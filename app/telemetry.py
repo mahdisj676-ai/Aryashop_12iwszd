@@ -12,6 +12,7 @@ _COMMAND_CATEGORIES = {
     "/search": "search",
     "/support": "support",
     "/language": "language",
+    "/favorites": "browse",
     "/cancel": "interaction",
 }
 
@@ -24,6 +25,9 @@ _CALLBACK_CATEGORIES = {
     "admedia": "ads",
     "browse": "browse",
     "contact": "contact",
+    "category": "browse",
+    "favorite": "browse",
+    "seller": "browse",
     "lang": "language",
     "menu": "menu",
     "report": "report",
