@@ -132,32 +132,6 @@ def phone_request_keyboard(language: str = "fa") -> ReplyKeyboardMarkup:
     )
 
 
-def category_keyboard(language: str = "fa", prefix: str = "adcat") -> InlineKeyboardMarkup:
-    labels = CATEGORY_LABELS.get(language, CATEGORY_LABELS["en"])
-    keys = list(labels)
-    rows = [
-        [_button(labels[keys[0]], f"{prefix}:{keys[0]}", "primary"),
-         _button(labels[keys[1]], f"{prefix}:{keys[1]}", "primary")],
-        [_button(labels[keys[2]], f"{prefix}:{keys[2]}", "primary"),
-         _button(labels[keys[3]], f"{prefix}:{keys[3]}", "primary")],
-        [_button(labels[keys[4]], f"{prefix}:{keys[4]}", "primary"),
-         _button(labels[keys[5]], f"{prefix}:{keys[5]}", "primary")],
-    ]
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def category_filter_keyboard(language: str = "fa") -> InlineKeyboardMarkup:
-    labels = CATEGORY_LABELS.get(language, CATEGORY_LABELS["en"])
-    rows = [[_button("🌈 All" if language == "en" else "🌈 همه", "category:filter:all:0", "success")]]
-    keys = list(labels)
-    for i in range(0, len(keys), 2):
-        rows.append([
-            _button(labels[keys[i]], f"category:filter:{keys[i]}:0", "primary"),
-            _button(labels[keys[i + 1]], f"category:filter:{keys[i + 1]}:0", "primary"),
-        ])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
 def moderation_keyboard(ad_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [
