@@ -1,15 +1,14 @@
 # Aryashop
 
-A Telegram-first classifieds bot with manual moderation, multi-channel publishing, media-rich listings, support tickets, category browsing and owner-controlled security.
+A Telegram-first classifieds bot with manual moderation, multi-channel publishing, media-rich listings, support tickets and owner-controlled security.
 
 ## Bot features
 
-- Six-language main menu and category labels: Persian, English, Turkish, Arabic, German and Russian.
+- Six-language main menu: Persian, English, Turkish, Arabic, German and Russian.
 - Listing submission with up to 10 photos, videos, documents, animations, audio or voice files.
-- Mandatory category selection: electronics, vehicles, property, services, gaming or other.
 - Every submitted listing enters manual review before publication.
 - Moderators can approve or reject listings with a reason delivered to the advertiser.
-- Search approved listings, browse by category, save favourites and view public seller profiles.
+- Search and browse all approved listings, and view public seller profiles. No category selection or saved-listings feature.
 - Advertisers can bump their own approved listing once every 24 hours.
 - Staff can mark an approved listing as featured for 24 hours using `/feature AD_ID`.
 - Contact an advertiser through their Telegram username (automatically taken from the account) or via the private bot relay.
@@ -74,7 +73,6 @@ Use `/user USER_ID` or `/user @username` to look up a profile. For accounts that
 ## Operations
 
 - `/start`: open the main menu (users must complete the free contact check on first use).
-- `/favorites`: view saved listings.
 - `/panel` or `/admin`: open the staff dashboard.
 - `/feature AD_ID`: mark an approved ad as featured for 24 hours (staff only).
 - `/ban USER_ID` and `/unban USER_ID`: block or restore a user (primary owner only).
