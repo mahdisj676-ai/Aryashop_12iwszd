@@ -251,7 +251,7 @@ install_start() {
     message_error "Docker Compose configuration is invalid."
     return 1
   }
-  docker compose up -d --build
+  docker compose up -d --build --remove-orphans
   message_ok "Docker Compose start command completed."
   printf "\n"
   docker compose ps
@@ -280,7 +280,7 @@ update_project() {
     message_error "Git update failed. Local changes may need review."
     return 1
   }
-  docker compose up -d --build
+  docker compose up -d --build --remove-orphans
   message_ok "Update and rebuild completed."
 }
 
