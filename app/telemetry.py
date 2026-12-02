@@ -41,6 +41,8 @@ _MENU_ACTION_CATEGORIES = {
     "search": "search",
     "support": "support",
     "language": "language",
+    "categories": "browse",
+    "favorites": "browse",
     "help": "other",
     "admin": "admin",
 }
