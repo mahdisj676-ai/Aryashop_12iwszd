@@ -28,7 +28,8 @@ from app.database import (
     search_approved_ads,
 )
 from app.i18n import t
-from app.keyboards import main_menu, media_step_keyboard, moderation_keyboard, contact_keyboard
+from app.keyboards import main_menu, media_step_keyboard, moderation_keyboard, contact_keyboard, category_keyboard
+from app.moderation import listing_rejection_reason
 from app.media import send_media_items
 
 router = Router()
@@ -59,6 +60,7 @@ def normalize_public_contact(value: str) -> str | None:
 
 class AdForm(StatesGroup):
     body = State()
+    category = State()
     media = State()
     contact = State()
 
@@ -118,26 +120,51 @@ async def ad_body(message: Message, state: FSMContext, db) -> None:
         )
         return
     lowered = body.casefold()
-    if any(term in lowered for term in BLOCKED_TERMS):
+    if any(term in lowered for term in BLOCKED_TERMS) or listing_rejection_reason(body):
         await state.clear()
         await message.answer(
-            "This listing was stopped because it may contain credentials or login information."
+            "This listing was stopped because it may contain credentials or abusive language."
             if language == "en" else
-            "این آگهی به‌دلیل احتمال وجود اطلاعات ورود یا رمز متوقف شد."
+            "این آگهی به‌دلیل وجود اطلاعات ورود یا عبارت توهین‌آمیز متوقف شد."
         )
         return
 
     await state.update_data(body=body, media_items=[])
-    await state.set_state(AdForm.media)
+    await state.set_state(AdForm.category)
     prompt_text = (
-        "📸 <b>NEW LISTING · 2/3</b>\n\nSend up to 10 photos, videos, documents, animations or audio files.\nWhen finished, tap <b>Finish media</b>."
+        "🗂 <b>NEW LISTING · 2/3</b>\\n\\nChoose the category for your listing."
         if language == "en" else
-        "📸 <b>ثبت آگهی · مرحله ۲ از ۳</b>\n\nتا ۱۰ عکس، ویدئو، فایل، گیف یا فایل صوتی بفرست.\nوقتی تموم شد، روی <b>پایان فایل‌ها</b> بزن."
+        "🗂 <b>ثبت آگهی · مرحله ۲ از ۳</b>\\n\\nدسته‌بندی مناسب آگهی رو انتخاب کن."
     )
-    prompt = await message.answer(
+    await message.answer(
+        prompt_text, parse_mode="HTML", reply_markup=category_keyboard(language)
+    )
+
+
+@router.callback_query(F.data.startswith("adcat:"))
+async def choose_ad_category(callback: CallbackQuery, state: FSMContext, db) -> None:
+    if await state.get_state() != AdForm.category.state:
+        await callback.answer("No active category step.", show_alert=True)
+        return
+    category = callback.data.split(":", 1)[1]
+    allowed = {"electronics", "vehicles", "property", "services", "gaming", "other"}
+    if category not in allowed:
+        await callback.answer("Invalid category.", show_alert=True)
+        return
+    await state.update_data(category=category)
+    await state.set_state(AdForm.media)
+    language = await get_user_language(db, callback.from_user.id)
+    prompt_text = (
+        "📸 <b>NEW LISTING · 3/3</b>\\n\\nSend up to 10 photos, videos, documents, animations or audio files.\\nWhen finished, tap <b>Finish media</b>."
+        if language == "en" else
+        "📸 <b>ثبت آگهی · مرحله ۳ از ۳</b>\\n\\nتا ۱۰ عکس، ویدئو، فایل، گیف یا فایل صوتی بفرست.\\nوقتی تموم شد، روی <b>پایان فایل‌ها</b> بزن."
+    )
+    prompt = await callback.message.answer(
         prompt_text, parse_mode="HTML", reply_markup=media_step_keyboard(False, language)
     )
     await state.update_data(media_prompt_message_id=prompt.message_id)
+    await callback.answer()
+
 
 
 @router.message(AdForm.media, F.text)
@@ -202,29 +229,13 @@ async def ad_media(message: Message, state: FSMContext, db) -> None:
 
 async def proceed_to_contact(callback: CallbackQuery, state: FSMContext, db) -> None:
     data = await state.get_data()
-    language = await get_user_language(db, callback.from_user.id)
-    if not data.get("body"):
-        await callback.answer("No active listing.", show_alert=True)
+    if not data.get("body") or not data.get("category"):
+        await callback.answer("Listing details are incomplete.", show_alert=True)
         return
-    await state.set_state(AdForm.contact)
-    prompt = (
-        "💬 <b>NEW LISTING · 3/3</b>\n\nSend a public Telegram username (for example @yourname), or tap Skip."
-        if language == "en" else
-        "💬 <b>ثبت آگهی · مرحله ۳ از ۳</b>\n\nنام کاربری عمومی تلگرام رو بفرست (مثلاً @yourname) یا «رد کردن» رو بزن."
-    )
-    try:
-        await callback.message.edit_text(prompt, parse_mode="HTML")
-    except Exception:
-        await callback.message.answer(prompt, parse_mode="HTML")
-    skip_text = "⏭ Skip contact" if language == "en" else "⏭ بدون راه ارتباطی"
-    cancel_text = "✖️ Cancel" if language == "en" else "✖️ لغو"
-    await callback.message.answer(
-        "Choose an option:" if language == "en" else "یکی از گزینه‌ها رو انتخاب کن:",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text=skip_text, callback_data="adcontact:skip", style="primary")],
-            [InlineKeyboardButton(text=cancel_text, callback_data="admedia:cancel", style="danger")],
-        ]),
-    )
+    # Never accept a free-form username: use only the username Telegram reports
+    # for the account that owns this listing. Without one, in-bot contact remains available.
+    contact = f"@{callback.from_user.username}" if callback.from_user.username else None
+    await save_ad(callback, state, db, contact)
     await callback.answer()
 
 
@@ -279,13 +290,26 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
         await ensure_user(db, user.id, user.username)
         language = await get_user_language(db, user.id)
         ad_id = await create_ad(
-            db, user.id, data["body"], data.get("media_items", []), contact
+            db, user.id, data["body"], data.get("media_items", []), contact,
+            data.get("category", "other"),
         )
+    except (ValueError, PermissionError) as exc:
+        reason = str(exc)
+        if reason == "listing_rate_limit":
+            error_text = "⏳ برای جلوگیری از اسپم، حداکثر ۳ آگهی در هر ساعت مجازه. کمی بعد دوباره تلاش کن."
+        elif reason == "duplicate_listing":
+            error_text = "⚠️ آگهی مشابهی از طرف حسابت در ۲۴ ساعت گذشته ثبت شده."
+        elif reason == "account_blocked":
+            error_text = "⛔ دسترسی این حساب به ثبت آگهی محدود شده."
+        else:
+            error_text = "📱 ابتدا شماره خودت رو از طریق دکمه تلگرام تأیید کن."
+        await target_message.answer(error_text)
+        return
     except Exception:
         log.exception("Could not save listing for Telegram user %s", user.id)
         await target_message.answer(
-            "❌ ثبت آگهی انجام نشد. اطلاعات فرم پاک نشده؛ دوباره آیدی رو بفرست "
-            "یا «بدون راه ارتباطی» رو انتخاب کن. اگر مشکل تکرار شد، مدیر باید گزارش خطای ربات رو بررسی کنه."
+            "❌ ثبت آگهی انجام نشد. اطلاعات فرم پاک نشده؛ دوباره تلاش کن. "
+            "اگر مشکل تکرار شد، مدیر باید گزارش خطای ربات رو بررسی کنه."
         )
         return
 
