@@ -252,6 +252,7 @@ def admin_dashboard(is_owner: bool = False):
         [_button("💬 Support inbox", "admin:support", "success"), _button("🚩 Reports", "admin:reports", "danger")],
         [_button("📣 Channels", "admin:channels", "primary"), _button("🛡️ Team & roles", "admin:team", "primary")],
         [_button("🧾 Recent ads", "admin:recent", "primary"), _button("🔄 Refresh", "admin:home", "success")],
+        [_button("📈 Advanced analytics", "admin:analytics", "success")],
     ]
     if is_owner:
         rows.append([
