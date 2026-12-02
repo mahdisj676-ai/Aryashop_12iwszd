@@ -51,12 +51,12 @@ async def persistent_menu_handler(message: Message, state: FSMContext, db) -> No
     if action == "newad":
         from app.handlers.ads import begin_ad
         await begin_ad(message, state, db)
-    elif action in {"browse", "search"}:
-        from app.handlers.ads import begin_search, show_latest_ads
-        if action == "browse":
-            await show_latest_ads(message, db, language)
-        else:
-            await begin_search(message, state, db)
+    elif action == "browse":
+        from app.handlers.features import show_categories
+        await show_categories(message, language)
+    elif action == "search":
+        from app.handlers.ads import begin_search
+        await begin_search(message, state, db)
     elif action == "myads":
         from app.handlers.ads import send_my_ads
         await send_my_ads(message, message.from_user.id, db)
