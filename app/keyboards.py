@@ -43,6 +43,10 @@ def persistent_menu(is_admin: bool = False, language: str = "fa") -> ReplyKeyboa
             _reply_button(t(language, "language"), "primary"),
             _reply_button(t(language, "help"), "primary", settings.emoji_help_id),
         ],
+        [
+            _reply_button(t(language, "categories"), "primary"),
+            _reply_button(t(language, "favorites"), "success"),
+        ],
     ]
     if is_admin:
         rows.append([_reply_button(t(language, "admin"), "success", settings.emoji_admin_id)])
@@ -72,6 +76,10 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
                 _button("🌐 Language", "menu:language"),
             ],
             [
+                _button("🗂 Categories", "menu:categories", "primary"),
+                _button("⭐ Favorites", "menu:favorites", "success"),
+            ],
+            [
                 _button("💬 Support", "menu:support", "success"),
                 _button("💎 Help & rules", "menu:help", "primary", settings.emoji_help_id),
             ],
@@ -87,6 +95,10 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
             [
                 _button("📦 آگهی‌های من", "menu:myads", "primary", settings.emoji_ads_id),
                 _button("🌐 تغییر زبان", "menu:language"),
+            ],
+            [
+                _button("🗂 دسته‌بندی‌ها", "menu:categories", "primary"),
+                _button("⭐ ذخیره‌شده‌ها", "menu:favorites", "success"),
             ],
             [
                 _button("💬 پشتیبانی", "menu:support", "success"),
@@ -106,6 +118,10 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
                 _button(t(language, "language"), "menu:language"),
             ],
             [
+                _button(t(language, "categories"), "menu:categories", "primary"),
+                _button(t(language, "favorites"), "menu:favorites", "success"),
+            ],
+            [
                 _button(t(language, "support"), "menu:support", "success"),
                 _button(t(language, "help"), "menu:help", "primary", settings.emoji_help_id),
             ],
@@ -113,6 +129,79 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
         if is_admin:
             rows.append([_button(t(language, "admin"), "admin:home", "success", settings.emoji_admin_id)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+CATEGORY_LABELS = {
+    "fa": {
+        "electronics": "📱 دیجیتال", "vehicles": "🚗 خودرو",
+        "property": "🏠 املاک", "services": "🛠 خدمات",
+        "gaming": "🎮 بازی و سرگرمی", "other": "📦 سایر",
+    },
+    "en": {
+        "electronics": "📱 Electronics", "vehicles": "🚗 Vehicles",
+        "property": "🏠 Property", "services": "🛠 Services",
+        "gaming": "🎮 Gaming", "other": "📦 Other",
+    },
+    "tr": {
+        "electronics": "📱 Elektronik", "vehicles": "🚗 Araçlar",
+        "property": "🏠 Emlak", "services": "🛠 Hizmetler",
+        "gaming": "🎮 Oyun", "other": "📦 Diğer",
+    },
+    "ar": {
+        "electronics": "📱 إلكترونيات", "vehicles": "🚗 مركبات",
+        "property": "🏠 عقارات", "services": "🛠 خدمات",
+        "gaming": "🎮 ألعاب", "other": "📦 أخرى",
+    },
+    "de": {
+        "electronics": "📱 Elektronik", "vehicles": "🚗 Fahrzeuge",
+        "property": "🏠 Immobilien", "services": "🛠 Dienste",
+        "gaming": "🎮 Gaming", "other": "📦 Sonstiges",
+    },
+    "ru": {
+        "electronics": "📱 Электроника", "vehicles": "🚗 Транспорт",
+        "property": "🏠 Недвижимость", "services": "🛠 Услуги",
+        "gaming": "🎮 Игры", "other": "📦 Другое",
+    },
+}
+
+
+def phone_request_keyboard(language: str = "fa") -> ReplyKeyboardMarkup:
+    text = "📱 Share my phone number" if language == "en" else "📱 تأیید شماره با تلگرام"
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=text, request_contact=True)]],
+        resize_keyboard=True,
+        one_time_keyboard=True,
+        input_field_placeholder=(
+            "Tap the button to verify your account" if language == "en"
+            else "برای ادامه، دکمه تأیید شماره را بزن"
+        ),
+    )
+
+
+def category_keyboard(language: str = "fa", prefix: str = "adcat") -> InlineKeyboardMarkup:
+    labels = CATEGORY_LABELS.get(language, CATEGORY_LABELS["en"])
+    keys = list(labels)
+    rows = [
+        [_button(labels[keys[0]], f"{prefix}:{keys[0]}", "primary"),
+         _button(labels[keys[1]], f"{prefix}:{keys[1]}", "primary")],
+        [_button(labels[keys[2]], f"{prefix}:{keys[2]}", "primary"),
+         _button(labels[keys[3]], f"{prefix}:{keys[3]}", "primary")],
+        [_button(labels[keys[4]], f"{prefix}:{keys[4]}", "primary"),
+         _button(labels[keys[5]], f"{prefix}:{keys[5]}", "primary")],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def category_filter_keyboard(language: str = "fa") -> InlineKeyboardMarkup:
+    labels = CATEGORY_LABELS.get(language, CATEGORY_LABELS["en"])
+    rows = [[_button("🌈 All" if language == "en" else "🌈 همه", "category:filter:all:0", "success")]]
+    keys = list(labels)
+    for i in range(0, len(keys), 2):
+        rows.append([
+            _button(labels[keys[i]], f"category:filter:{keys[i]}:0", "primary"),
+            _button(labels[keys[i + 1]], f"category:filter:{keys[i + 1]}:0", "primary"),
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
 
 def moderation_keyboard(ad_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
