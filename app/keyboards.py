@@ -43,10 +43,6 @@ def persistent_menu(is_admin: bool = False, language: str = "fa") -> ReplyKeyboa
             _reply_button(t(language, "language"), "primary"),
             _reply_button(t(language, "help"), "primary", settings.emoji_help_id),
         ],
-        [
-            _reply_button(t(language, "categories"), "primary"),
-            _reply_button(t(language, "favorites"), "success"),
-        ],
     ]
     if is_admin:
         rows.append([_reply_button(t(language, "admin"), "success", settings.emoji_admin_id)])
@@ -76,10 +72,6 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
                 _button("🌐 Language", "menu:language"),
             ],
             [
-                _button("🗂 Categories", "menu:categories", "primary"),
-                _button("⭐ Favorites", "menu:favorites", "success"),
-            ],
-            [
                 _button("💬 Support", "menu:support", "success"),
                 _button("💎 Help & rules", "menu:help", "primary", settings.emoji_help_id),
             ],
@@ -95,10 +87,6 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
             [
                 _button("📦 آگهی‌های من", "menu:myads", "primary", settings.emoji_ads_id),
                 _button("🌐 تغییر زبان", "menu:language"),
-            ],
-            [
-                _button("🗂 دسته‌بندی‌ها", "menu:categories", "primary"),
-                _button("⭐ ذخیره‌شده‌ها", "menu:favorites", "success"),
             ],
             [
                 _button("💬 پشتیبانی", "menu:support", "success"),
@@ -118,10 +106,6 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
                 _button(t(language, "language"), "menu:language"),
             ],
             [
-                _button(t(language, "categories"), "menu:categories", "primary"),
-                _button(t(language, "favorites"), "menu:favorites", "success"),
-            ],
-            [
                 _button(t(language, "support"), "menu:support", "success"),
                 _button(t(language, "help"), "menu:help", "primary", settings.emoji_help_id),
             ],
@@ -129,40 +113,6 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
         if is_admin:
             rows.append([_button(t(language, "admin"), "admin:home", "success", settings.emoji_admin_id)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
-CATEGORY_LABELS = {
-    "fa": {
-        "electronics": "📱 دیجیتال", "vehicles": "🚗 خودرو",
-        "property": "🏠 املاک", "services": "🛠 خدمات",
-        "gaming": "🎮 بازی و سرگرمی", "other": "📦 سایر",
-    },
-    "en": {
-        "electronics": "📱 Electronics", "vehicles": "🚗 Vehicles",
-        "property": "🏠 Property", "services": "🛠 Services",
-        "gaming": "🎮 Gaming", "other": "📦 Other",
-    },
-    "tr": {
-        "electronics": "📱 Elektronik", "vehicles": "🚗 Araçlar",
-        "property": "🏠 Emlak", "services": "🛠 Hizmetler",
-        "gaming": "🎮 Oyun", "other": "📦 Diğer",
-    },
-    "ar": {
-        "electronics": "📱 إلكترونيات", "vehicles": "🚗 مركبات",
-        "property": "🏠 عقارات", "services": "🛠 خدمات",
-        "gaming": "🎮 ألعاب", "other": "📦 أخرى",
-    },
-    "de": {
-        "electronics": "📱 Elektronik", "vehicles": "🚗 Fahrzeuge",
-        "property": "🏠 Immobilien", "services": "🛠 Dienste",
-        "gaming": "🎮 Gaming", "other": "📦 Sonstiges",
-    },
-    "ru": {
-        "electronics": "📱 Электроника", "vehicles": "🚗 Транспорт",
-        "property": "🏠 Недвижимость", "services": "🛠 Услуги",
-        "gaming": "🎮 Игры", "other": "📦 Другое",
-    },
-}
-
 
 def phone_request_keyboard(language: str = "fa") -> ReplyKeyboardMarkup:
     labels = {
