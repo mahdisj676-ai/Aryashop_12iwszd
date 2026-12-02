@@ -5,16 +5,21 @@ import html
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
+    Message, CallbackQuery, ReplyKeyboardRemove,
     BotCommand,
     BotCommandScopeChat,
     BotCommandScopeDefault,
 )
 
 from app.config import settings
-from app.database import create_pool, expire_due_ads, record_user_interaction
-from app.handlers import ads, admin, start, support
+from app.database import (
+    create_pool, expire_due_ads, record_user_interaction,
+    is_phone_verified, mark_phone_verified, is_user_blocked, get_user_language,
+)
+from app.handlers import ads, admin, start, support, features
 from app.i18n import LANGUAGES, t
 from app.telemetry import classify_interaction
+from app.keyboards import phone_request_keyboard
 
 
 def public_commands(language: str = "en") -> list[BotCommand]:
@@ -151,10 +156,63 @@ async def main() -> None:
             except Exception:
                 # Telemetry must never prevent the actual bot interaction.
                 logging.exception("Could not record interaction for user %s", user.id)
+        # Private bot access is gated by Telegram's own Share Contact button.
+        # Only the verification timestamp is persisted; the phone number is never stored.
+        if user and isinstance(event, Message) and event.chat.type == "private":
+            if await is_user_blocked(db, user.id):
+                await event.answer("⛔ دسترسی این حساب به آریاشاپ محدود شده است.")
+                return None
+            if event.contact is not None:
+                if event.contact.user_id != user.id:
+                    await event.answer(
+                        "⚠️ فقط مخاطبِ متعلق به حساب تلگرام خودت قابل تأییده. "
+                        "از دکمه «تأیید شماره با تلگرام» استفاده کن."
+                    )
+                    return None
+                await mark_phone_verified(db, user.id)
+                language = await get_user_language(db, user.id)
+                await event.answer(
+                    "✅ شماره حساب تلگرامت تأیید شد. شماره در دیتابیس ذخیره نمی‌شه."
+                    if language == "fa" else
+                    "✅ Your Telegram account contact is verified. The phone number is not stored.",
+                    reply_markup=ReplyKeyboardRemove(),
+                )
+                await start.send_home(event, db, user.id)
+                return None
+            if not await is_phone_verified(db, user.id):
+                language = await get_user_language(db, user.id)
+                await event.answer(
+                    "🔐 <b>تأیید اولیه حساب</b>\\nبرای استفاده از آریاشاپ، دکمه زیر رو بزن تا تلگرام مخاطب خودت رو ارسال کنه. "
+                    "شماره تلفن ذخیره نمی‌شه؛ فقط وضعیت تأیید ثبت می‌شه."
+                    if language == "fa" else
+                    "🔐 <b>Account verification</b>\\nShare your own Telegram contact to continue. "
+                    "The phone number is not stored; only the verification status is kept.",
+                    parse_mode="HTML",
+                    reply_markup=phone_request_keyboard(language),
+                )
+                return None
+        elif user and isinstance(event, CallbackQuery):
+            chat = event.message.chat if event.message else None
+            if chat and chat.type == "private":
+                if await is_user_blocked(db, user.id):
+                    await event.answer("⛔ دسترسی این حساب محدود شده است.", show_alert=True)
+                    return None
+                if not await is_phone_verified(db, user.id):
+                    await event.answer("ابتدا تأیید شماره را انجام بده.", show_alert=True)
+                    language = await get_user_language(db, user.id)
+                    await event.message.answer(
+                        "🔐 برای ادامه، مخاطب متعلق به حساب خودت رو به اشتراک بذار."
+                        if language == "fa" else
+                        "🔐 Share your own Telegram contact to continue.",
+                        reply_markup=phone_request_keyboard(language),
+                    )
+                    return None
+
         return await handler(event, data)
 
     dp.include_router(start.router)
     dp.include_router(ads.router)
+    dp.include_router(features.router)
     dp.include_router(support.router)
     dp.include_router(admin.router)
 
