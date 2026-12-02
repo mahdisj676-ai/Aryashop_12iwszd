@@ -1,7 +1,6 @@
 from html import escape
 import asyncio
 import logging
-import re
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -40,29 +39,10 @@ BLOCKED_TERMS = (
 )
 MAX_MEDIA_ITEMS = 10
 log = logging.getLogger(__name__)
-TELEGRAM_USERNAME_RE = re.compile(r"@[A-Za-z][A-Za-z0-9_]{4,31}\Z")
-
-
-def normalize_public_contact(value: str) -> str | None:
-    """Accept Telegram usernames (including underscores) and t.me profile links."""
-    contact = re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", value).strip()
-    if not contact:
-        return None
-
-    contact = re.sub(r"^https?://t\.me/", "", contact, flags=re.IGNORECASE)
-    contact = re.sub(r"^t\.me/", "", contact, flags=re.IGNORECASE)
-    contact = contact.split("?", 1)[0].strip("/")
-    if not contact.startswith("@"):
-        contact = "@" + contact
-
-    return contact if TELEGRAM_USERNAME_RE.fullmatch(contact) else None
-
-
 class AdForm(StatesGroup):
     body = State()
     category = State()
     media = State()
-    contact = State()
 
 
 class SearchForm(StatesGroup):
@@ -255,28 +235,6 @@ async def cancel_media(callback: CallbackQuery, state: FSMContext, db) -> None:
         "Listing cancelled. 💫" if language == "en" else "آگهی لغو شد. 💫"
     )
     await callback.answer()
-
-
-@router.callback_query(F.data == "adcontact:skip")
-async def skip_contact(callback: CallbackQuery, state: FSMContext, db) -> None:
-    await save_ad(callback, state, db, None)
-
-
-@router.message(AdForm.contact, F.text)
-async def ad_contact(message: Message, state: FSMContext, db) -> None:
-    raw_contact = message.text.strip()
-    if raw_contact.casefold() in {"/skip", "skip", "رد کردن"}:
-        await save_ad(message, state, db, None)
-        return
-
-    contact = normalize_public_contact(raw_contact)
-    if not contact:
-        await message.answer(
-            "آیدی معتبر بفرست؛ مثلاً @Dixon_thekiller4. زیرخط (_) مجازه. "
-            "یا دکمه «بدون راه ارتباطی» رو بزن."
-        )
-        return
-    await save_ad(message, state, db, contact)
 
 
 async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
