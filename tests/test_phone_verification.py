@@ -1,8 +1,9 @@
+import asyncio
 from types import SimpleNamespace
 
 from aiogram.types import CallbackQuery, Message
 
-from app.main import unwrap_update_event
+from app.main import notify_owners_phone_shared, unwrap_update_event
 
 
 def test_unwrap_update_event_extracts_private_message():
@@ -22,3 +23,47 @@ def test_unwrap_update_event_accepts_direct_message_or_callback():
     callback = CallbackQuery.model_construct()
     assert unwrap_update_event(message) is message
     assert unwrap_update_event(callback) is callback
+
+
+class FakeBot:
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, chat_id, text, parse_mode=None):
+        self.sent.append((chat_id, text, parse_mode))
+
+
+def test_shared_phone_is_sent_only_to_configured_owners_and_escaped():
+    bot = FakeBot()
+    user = SimpleNamespace(
+        id=12345,
+        first_name="<Ali>",
+        last_name="Test",
+        username="user_name",
+    )
+
+    delivered = asyncio.run(
+        notify_owners_phone_shared(
+            bot, user, "+989121234567", owner_ids={9001, 9002}
+        )
+    )
+
+    assert delivered is True
+    assert {item[0] for item in bot.sent} == {9001, 9002}
+    assert all("<code>+989121234567</code>" in item[1] for item in bot.sent)
+    assert all("&lt;Ali&gt;" in item[1] for item in bot.sent)
+    assert all(item[2] == "HTML" for item in bot.sent)
+
+
+def test_shared_phone_is_not_sent_when_no_owner_is_configured():
+    bot = FakeBot()
+    user = SimpleNamespace(
+        id=12345, first_name="Ali", last_name=None, username=None
+    )
+
+    delivered = asyncio.run(
+        notify_owners_phone_shared(bot, user, "+989121234567", owner_ids=[])
+    )
+
+    assert delivered is False
+    assert bot.sent == []
