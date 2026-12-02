@@ -27,7 +27,7 @@ from app.database import (
     search_approved_ads,
 )
 from app.i18n import t
-from app.keyboards import main_menu, media_step_keyboard, moderation_keyboard, contact_keyboard
+from app.keyboards import main_menu, media_step_keyboard, moderation_keyboard, contact_keyboard, phone_request_keyboard
 from app.moderation import listing_rejection_reason
 from app.media import send_media_items
 
@@ -235,8 +235,14 @@ async def save_ad(event, state: FSMContext, db, contact: str | None) -> None:
             error_text = "⚠️ آگهی مشابهی از طرف حسابت در ۲۴ ساعت گذشته ثبت شده."
         elif reason == "account_blocked":
             error_text = "⛔ دسترسی این حساب به ثبت آگهی محدود شده."
+        elif reason == "phone_not_verified":
+            error_text = "📱 برای ادامه، دکمه زیر رو بزن و مخاطب خودت رو با تلگرام تأیید کن."
+            await target_message.answer(
+                error_text, reply_markup=phone_request_keyboard(language)
+            )
+            return
         else:
-            error_text = "📱 ابتدا شماره خودت رو از طریق دکمه تلگرام تأیید کن."
+            error_text = "❌ ثبت آگهی انجام نشد."
         await target_message.answer(error_text)
         return
     except Exception:
