@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from aiogram.types import CallbackQuery, Message
 
-from app.main import notify_owners_phone_shared, unwrap_update_event
+from app.main import PHONE_MESSAGES, notify_owners_phone_shared, unwrap_update_event
 
 
 def test_unwrap_update_event_extracts_private_message():
@@ -67,3 +67,25 @@ def test_shared_phone_is_not_sent_when_no_owner_is_configured():
 
     assert delivered is False
     assert bot.sent == []
+
+
+def test_verification_prompt_uses_real_line_breaks():
+    prompt = PHONE_MESSAGES["fa"]["prompt"]
+    assert "\\n" in prompt
+    assert "\\\\n" not in prompt
+
+
+def test_owner_phone_notice_uses_real_line_breaks():
+    bot = FakeBot()
+    user = SimpleNamespace(
+        id=12345, first_name="Ali", last_name=None, username=None
+    )
+
+    delivered = asyncio.run(
+        notify_owners_phone_shared(bot, user, "+989121234567", owner_ids=[9001])
+    )
+
+    assert delivered is True
+    notice = bot.sent[0][1]
+    assert "\\n" in notice
+    assert "\\\\n" not in notice
