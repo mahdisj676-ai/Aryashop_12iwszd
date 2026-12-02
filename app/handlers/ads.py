@@ -340,7 +340,15 @@ async def begin_search(message: Message, state: FSMContext, db) -> None:
     )
 
 
-def browse_keyboard(ad_id: int, page: int, total: int, language: str, media_count: int):
+def browse_keyboard(
+    ad_id: int,
+    page: int,
+    total: int,
+    language: str,
+    media_count: int,
+    seller_id: int | None = None,
+    viewer_id: int | None = None,
+):
     rows = []
     if media_count:
         rows.append([InlineKeyboardButton(
@@ -348,6 +356,16 @@ def browse_keyboard(ad_id: int, page: int, total: int, language: str, media_coun
             callback_data=f"browse:media:{ad_id}",
         )])
     rows.extend(contact_keyboard("", ad_id, language).inline_keyboard)
+    if seller_id is not None and seller_id != viewer_id:
+        rows.append([InlineKeyboardButton(
+            text="👤 پروفایل فروشنده" if language == "fa" else "👤 Seller profile",
+            callback_data=f"seller:profile:{seller_id}:{ad_id}:{page}",
+        )])
+    if seller_id is not None and seller_id == viewer_id:
+        rows.append([InlineKeyboardButton(
+            text="🔝 بالا آوردن آگهی" if language == "fa" else "🔝 Bump listing",
+            callback_data=f"ad:bump:{ad_id}:{page}",
+        )])
     nav = []
     if page > 0:
         nav.append(InlineKeyboardButton(text="⬅️", callback_data=f"browse:page:{page-1}"))
@@ -379,7 +397,10 @@ async def render_browse_page(target: Message, db, language: str, page: int = 0, 
         f"{escape(ad['body'][:3000])}\n\n"
         + (f"📎 {len(items)} attachment(s)" if language == "en" else f"📎 {len(items)} فایل پیوست")
     )
-    markup = browse_keyboard(ad["id"], page, total, language, len(items))
+    markup = browse_keyboard(
+        ad["id"], page, total, language, len(items),
+        seller_id=ad["user_id"], viewer_id=target.chat.id,
+    )
     if edit:
         await target.edit_text(text, parse_mode="HTML", reply_markup=markup)
     else:
