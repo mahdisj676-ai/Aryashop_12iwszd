@@ -73,16 +73,8 @@ CREATE TABLE IF NOT EXISTS ads (
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS public_contact TEXT;
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS media_items JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
-ALTER TABLE ads ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'other';
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS bumped_at TIMESTAMPTZ;
 ALTER TABLE ads ADD COLUMN IF NOT EXISTS featured_until TIMESTAMPTZ;
-
-CREATE TABLE IF NOT EXISTS favorites (
-    user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    ad_id BIGINT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY(user_id, ad_id)
-);
 
 CREATE TABLE IF NOT EXISTS ad_publications (
     id BIGSERIAL PRIMARY KEY,
@@ -140,9 +132,7 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 
 CREATE INDEX IF NOT EXISTS ads_status_created_idx ON ads(status, created_at DESC);
-CREATE INDEX IF NOT EXISTS ads_category_created_idx ON ads(category, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS ads_featured_idx ON ads(featured_until DESC) WHERE featured_until IS NOT NULL;
-CREATE INDEX IF NOT EXISTS favorites_user_created_idx ON favorites(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS ads_expiry_idx ON ads(expires_at) WHERE status = 'approved';
 CREATE INDEX IF NOT EXISTS ad_publications_ad_idx ON ad_publications(ad_id);
 CREATE INDEX IF NOT EXISTS reports_status_idx ON reports(status, created_at DESC);
@@ -374,68 +364,6 @@ async def set_user_blocked(pool: asyncpg.Pool, user_id: int, blocked: bool) -> N
     )
 
 
-async def toggle_favorite(pool: asyncpg.Pool, user_id: int, ad_id: int) -> bool:
-    removed = await pool.fetchval(
-        "DELETE FROM favorites WHERE user_id = $1 AND ad_id = $2 RETURNING ad_id",
-        user_id, ad_id,
-    )
-    if removed:
-        return False
-    await pool.execute(
-        """
-        INSERT INTO favorites(user_id, ad_id) VALUES($1, $2)
-        ON CONFLICT(user_id, ad_id) DO NOTHING
-        """,
-        user_id, ad_id,
-    )
-    return True
-
-
-async def get_favorite_ads(pool: asyncpg.Pool, user_id: int, limit: int = 20):
-    return await pool.fetch(
-        """
-        SELECT a.* FROM favorites f
-        JOIN ads a ON a.id = f.ad_id
-        WHERE f.user_id = $1 AND a.status = 'approved'
-        ORDER BY f.created_at DESC LIMIT $2
-        """,
-        user_id, limit,
-    )
-
-
-async def is_favorite(pool: asyncpg.Pool, user_id: int, ad_id: int) -> bool:
-    return bool(await pool.fetchval(
-        "SELECT EXISTS(SELECT 1 FROM favorites WHERE user_id = $1 AND ad_id = $2)",
-        user_id, ad_id,
-    ))
-
-
-async def get_category_ads(
-    pool: asyncpg.Pool, category: str, limit: int = 1, offset: int = 0
-):
-    if category == "all":
-        return await get_latest_approved_ads(pool, limit, offset)
-    return await pool.fetch(
-        """
-        SELECT * FROM ads
-        WHERE status = 'approved' AND category = $1
-        ORDER BY CASE WHEN featured_until > NOW() THEN 0 ELSE 1 END,
-                 COALESCE(bumped_at, created_at) DESC, created_at DESC
-        LIMIT $2 OFFSET $3
-        """,
-        category, limit, offset,
-    )
-
-
-async def count_category_ads(pool: asyncpg.Pool, category: str) -> int:
-    if category == "all":
-        return await count_approved_ads(pool)
-    return await pool.fetchval(
-        "SELECT COUNT(*) FROM ads WHERE status = 'approved' AND category = $1",
-        category,
-    )
-
-
 async def get_seller_profile(pool: asyncpg.Pool, user_id: int):
     return await pool.fetchrow(
         """
@@ -487,7 +415,6 @@ async def get_advanced_analytics(pool: asyncpg.Pool) -> dict:
           (SELECT COUNT(*) FROM ads WHERE created_at >= NOW() - INTERVAL '7 days')::int AS new_ads_7d,
           (SELECT COUNT(*) FROM ads WHERE status = 'approved' AND created_at >= NOW() - INTERVAL '7 days')::int AS approved_ads_7d,
           (SELECT COUNT(*) FROM ads WHERE status = 'rejected' AND created_at >= NOW() - INTERVAL '7 days')::int AS rejected_ads_7d,
-          (SELECT COUNT(*) FROM favorites)::int AS saved_ads_total,
           (SELECT COUNT(*) FROM ads WHERE featured_until > NOW())::int AS featured_ads,
           (SELECT COUNT(*) FROM reports WHERE status = 'open')::int AS open_reports
         """
@@ -539,11 +466,8 @@ async def create_ad(
     body: str,
     media_items: list[dict],
     public_contact: str | None,
-    category: str = "other",
 ) -> int:
     """Create a listing with per-user locking, anti-spam and duplicate protection."""
-    allowed_categories = {"electronics", "vehicles", "property", "services", "gaming", "other"}
-    category = category if category in allowed_categories else "other"
     first = media_items[0] if media_items else {}
     async with pool.acquire() as conn:
         async with conn.transaction():
@@ -582,13 +506,13 @@ async def create_ad(
                 """
                 INSERT INTO ads(
                     user_id, body, media_type, media_file_id, media_items,
-                    public_contact, category
+                    public_contact
                 )
-                VALUES($1, $2, $3, $4, $5::jsonb, $6, $7)
+                VALUES($1, $2, $3, $4, $5::jsonb, $6)
                 RETURNING id
                 """,
                 user_id, body, first.get("type"), first.get("file_id"),
-                json.dumps(media_items), public_contact, category,
+                json.dumps(media_items), public_contact,
             )
 
 
