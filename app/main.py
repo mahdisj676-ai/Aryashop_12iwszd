@@ -182,10 +182,10 @@ async def main() -> None:
             if not await is_phone_verified(db, user.id):
                 language = await get_user_language(db, user.id)
                 await event.answer(
-                    "🔐 <b>تأیید اولیه حساب</b>\\nبرای استفاده از آریاشاپ، دکمه زیر رو بزن تا تلگرام مخاطب خودت رو ارسال کنه. "
+                    "🔐 <b>تأیید اولیه حساب</b>\nبرای استفاده از آریاشاپ، دکمه زیر رو بزن تا تلگرام مخاطب خودت رو ارسال کنه. "
                     "شماره تلفن ذخیره نمی‌شه؛ فقط وضعیت تأیید ثبت می‌شه."
                     if language == "fa" else
-                    "🔐 <b>Account verification</b>\\nShare your own Telegram contact to continue. "
+                    "🔐 <b>Account verification</b>\nShare your own Telegram contact to continue. "
                     "The phone number is not stored; only the verification status is kept.",
                     parse_mode="HTML",
                     reply_markup=phone_request_keyboard(language),
