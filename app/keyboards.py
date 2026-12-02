@@ -165,15 +165,20 @@ CATEGORY_LABELS = {
 
 
 def phone_request_keyboard(language: str = "fa") -> ReplyKeyboardMarkup:
-    text = "📱 Share my phone number" if language == "en" else "📱 تأیید شماره با تلگرام"
+    labels = {
+        "fa": ("📱 تأیید شماره با تلگرام", "برای ادامه، دکمه تأیید شماره را بزن"),
+        "en": ("📱 Share my phone number", "Tap the button to verify your account"),
+        "tr": ("📱 Telefon numaramı paylaş", "Hesabını doğrulamak için düğmeye dokun"),
+        "ar": ("📱 مشاركة رقم هاتفي", "اضغط الزر للتحقق من حسابك"),
+        "de": ("📱 Meine Nummer teilen", "Tippe zum Bestätigen deines Kontos auf die Schaltfläche"),
+        "ru": ("📱 Поделиться номером", "Нажмите кнопку, чтобы подтвердить аккаунт"),
+    }
+    button_text, placeholder = labels.get(language, labels["en"])
     return ReplyKeyboardMarkup(
-        keyboard=[[KeyboardButton(text=text, request_contact=True)]],
+        keyboard=[[KeyboardButton(text=button_text, request_contact=True)]],
         resize_keyboard=True,
         one_time_keyboard=True,
-        input_field_placeholder=(
-            "Tap the button to verify your account" if language == "en"
-            else "برای ادامه، دکمه تأیید شماره را بزن"
-        ),
+        input_field_placeholder=placeholder,
     )
 
 
