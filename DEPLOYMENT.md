@@ -20,7 +20,7 @@ After changing code or pulling a new release:
     git pull --ff-only
     docker compose up -d --build --remove-orphans
 
-The active Docker Compose stack contains only PostgreSQL and the Telegram bot. It does not start a website, API service or Telegram Mini App. Older source folders related to the previous web/Mini App experiment are not part of the active deployment.
+The repository and active Docker Compose stack contain only PostgreSQL and the Telegram bot. No website, web API or Telegram Mini App is included.
 
 Never paste bot tokens or database credentials into chat or commit `.env`.
 
