@@ -68,3 +68,27 @@ def test_activity_schema_contains_user_profile_and_log_tables():
     assert "last_seen_at TIMESTAMPTZ" in SCHEMA
     assert "started_at TIMESTAMPTZ" in SCHEMA
     assert "interaction_count BIGINT" in SCHEMA
+
+
+
+def test_categories_and_favorites_menu_actions_are_categorized():
+    categories = SimpleNamespace(
+        from_user=SimpleNamespace(id=42),
+        chat=SimpleNamespace(type="private"),
+        text="🗂 دسته‌بندی‌ها",
+        content_type="text",
+    )
+    favorites = SimpleNamespace(
+        from_user=SimpleNamespace(id=42),
+        chat=SimpleNamespace(type="private"),
+        text="⭐ ذخیره‌شده‌ها",
+        content_type="text",
+    )
+    assert classify_interaction(categories) == (
+        "browse", "menu:categories",
+        {"kind": "reply_menu", "item": "categories"}, False,
+    )
+    assert classify_interaction(favorites) == (
+        "browse", "menu:favorites",
+        {"kind": "reply_menu", "item": "favorites"}, False,
+    )
