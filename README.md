@@ -51,7 +51,7 @@ To update an existing server after pulling the latest `main` branch:
     git pull --ff-only
     docker compose up -d --build --remove-orphans
 
-The active Compose stack contains only the PostgreSQL database and Telegram bot. The old API and Mini App source directories may still exist in the repository, but they are not built or started by Docker Compose.
+The active Compose stack and repository contain only the PostgreSQL database and Telegram bot application. No website, web API or Mini App is included.
 
 ## Support and moderation
 
