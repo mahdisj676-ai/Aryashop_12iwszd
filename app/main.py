@@ -22,6 +22,46 @@ from app.telemetry import classify_interaction
 from app.keyboards import phone_request_keyboard
 
 
+PHONE_MESSAGES = {
+    "fa": {
+        "prompt": "🔐 <b>تأیید اولیه حساب</b>\nبرای استفاده از آریاشاپ، دکمه زیر رو بزن تا تلگرام مخاطب خودت رو ارسال کنه. شماره تلفن ذخیره نمی‌شه؛ فقط وضعیت تأیید ثبت می‌شه.",
+        "verified": "✅ شماره حساب تلگرامت تأیید شد. شماره در دیتابیس ذخیره نمی‌شه.",
+        "mismatch": "⚠️ فقط مخاطبِ متعلق به حساب تلگرام خودت قابل تأییده. از دکمه «تأیید شماره با تلگرام» استفاده کن.",
+        "callback": "🔐 برای ادامه، مخاطب متعلق به حساب خودت رو به اشتراک بذار.",
+    },
+    "en": {
+        "prompt": "🔐 <b>Account verification</b>\nShare your own Telegram contact to continue. The phone number is not stored; only the verification status is kept.",
+        "verified": "✅ Your Telegram account contact is verified. The phone number is not stored.",
+        "mismatch": "⚠️ You can only verify by sharing the contact belonging to your own Telegram account.",
+        "callback": "🔐 Share the contact belonging to your own account to continue.",
+    },
+    "tr": {
+        "prompt": "🔐 <b>Hesap doğrulama</b>\nDevam etmek için kendi Telegram kişini paylaş. Telefon numaran saklanmaz; yalnızca doğrulama durumu kaydedilir.",
+        "verified": "✅ Telegram hesabın doğrulandı. Telefon numaran veritabanına kaydedilmez.",
+        "mismatch": "⚠️ Yalnızca kendi Telegram hesabına ait kişiyi paylaşarak doğrulama yapabilirsin.",
+        "callback": "🔐 Devam etmek için kendi Telegram kişini paylaş.",
+    },
+    "ar": {
+        "prompt": "🔐 <b>التحقق من الحساب</b>\nشارك جهة الاتصال الخاصة بحسابك على تيليجرام للمتابعة. لا يتم حفظ رقم الهاتف؛ يتم حفظ حالة التحقق فقط.",
+        "verified": "✅ تم التحقق من حساب تيليجرام. لا يتم حفظ رقم هاتفك.",
+        "mismatch": "⚠️ يمكنك التحقق فقط من خلال مشاركة جهة الاتصال المرتبطة بحسابك.",
+        "callback": "🔐 شارك جهة الاتصال الخاصة بحسابك للمتابعة.",
+    },
+    "de": {
+        "prompt": "🔐 <b>Kontoverifizierung</b>\nTeile deinen eigenen Telegram-Kontakt, um fortzufahren. Die Telefonnummer wird nicht gespeichert; nur der Prüfstatus bleibt erhalten.",
+        "verified": "✅ Dein Telegram-Konto wurde bestätigt. Die Telefonnummer wird nicht gespeichert.",
+        "mismatch": "⚠️ Du kannst nur den Kontakt bestätigen, der zu deinem eigenen Telegram-Konto gehört.",
+        "callback": "🔐 Teile deinen eigenen Telegram-Kontakt, um fortzufahren.",
+    },
+    "ru": {
+        "prompt": "🔐 <b>Проверка аккаунта</b>\nПоделитесь собственным контактом Telegram, чтобы продолжить. Номер телефона не сохраняется; записывается только статус проверки.",
+        "verified": "✅ Аккаунт Telegram подтверждён. Номер телефона не сохраняется.",
+        "mismatch": "⚠️ Подтвердить можно только контакт, принадлежащий вашему аккаунту Telegram.",
+        "callback": "🔐 Поделитесь собственным контактом Telegram, чтобы продолжить.",
+    },
+}
+
+
 def public_commands(language: str = "en") -> list[BotCommand]:
     items = [
         ("start", t(language, "cmd_start")),
@@ -165,17 +205,15 @@ async def main() -> None:
                 return None
             if event.contact is not None:
                 if event.contact.user_id != user.id:
+                    language = await get_user_language(db, user.id)
                     await event.answer(
-                        "⚠️ فقط مخاطبِ متعلق به حساب تلگرام خودت قابل تأییده. "
-                        "از دکمه «تأیید شماره با تلگرام» استفاده کن."
+                        PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["mismatch"]
                     )
                     return None
                 await mark_phone_verified(db, user.id)
                 language = await get_user_language(db, user.id)
                 await event.answer(
-                    "✅ شماره حساب تلگرامت تأیید شد. شماره در دیتابیس ذخیره نمی‌شه."
-                    if language == "fa" else
-                    "✅ Your Telegram account contact is verified. The phone number is not stored.",
+                    PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["verified"],
                     reply_markup=ReplyKeyboardRemove(),
                 )
                 await start.send_home(event, db, user.id)
@@ -183,11 +221,7 @@ async def main() -> None:
             if not await is_phone_verified(db, user.id):
                 language = await get_user_language(db, user.id)
                 await event.answer(
-                    "🔐 <b>تأیید اولیه حساب</b>\nبرای استفاده از آریاشاپ، دکمه زیر رو بزن تا تلگرام مخاطب خودت رو ارسال کنه. "
-                    "شماره تلفن ذخیره نمی‌شه؛ فقط وضعیت تأیید ثبت می‌شه."
-                    if language == "fa" else
-                    "🔐 <b>Account verification</b>\nShare your own Telegram contact to continue. "
-                    "The phone number is not stored; only the verification status is kept.",
+                    PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["prompt"],
                     parse_mode="HTML",
                     reply_markup=phone_request_keyboard(language),
                 )
@@ -202,9 +236,7 @@ async def main() -> None:
                     await event.answer("ابتدا تأیید شماره را انجام بده.", show_alert=True)
                     language = await get_user_language(db, user.id)
                     await event.message.answer(
-                        "🔐 برای ادامه، مخاطب متعلق به حساب خودت رو به اشتراک بذار."
-                        if language == "fa" else
-                        "🔐 Share your own Telegram contact to continue.",
+                        PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["callback"],
                         reply_markup=phone_request_keyboard(language),
                     )
                     return None
