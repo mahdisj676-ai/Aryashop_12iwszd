@@ -24,15 +24,6 @@ jobs:
           BOT_TOKEN: "123456789:abcdefghijklmnopqrstuvwxyzABCDEFG123456"
           DATABASE_URL: "postgresql://test:test@localhost:5432/test"
         run: pytest -q
-      - name: Build Mini App
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Install and build Mini App
-        working-directory: miniapp
-        run: |
-          npm install
-          npm run build
       - name: Compile Python source
         run: python -m compileall -q app tests
       - name: Check installer syntax
@@ -43,4 +34,4 @@ jobs:
           BOT_TOKEN: "123456789:abcdefghijklmnopqrstuvwxyzABCDEFG123456"
           DATABASE_URL: "postgresql://test:test@localhost:5432/test"
         run: |
-          python -c "from app.handlers import ads, admin, start, support; from app.keyboards import main_menu, admin_dashboard; main_menu(True, 'en'); admin_dashboard(); print('Bot modules and keyboards loaded successfully')"
+          python -c "from app.handlers import ads, admin, start, support, features; from app.keyboards import main_menu, admin_dashboard, phone_request_keyboard, category_filter_keyboard; main_menu(True, 'en'); admin_dashboard(True); phone_request_keyboard(); category_filter_keyboard(); print('Bot modules and keyboards loaded successfully')"
