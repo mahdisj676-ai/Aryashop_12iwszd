@@ -8,6 +8,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from app.config import settings
 from app.database import (
     bump_ad,
+    can_manage_channels,
     count_category_ads,
     get_ad,
     get_advanced_analytics,
@@ -386,7 +387,10 @@ async def feature_listing_command(message: Message, db) -> None:
 
 @router.callback_query(F.data == "admin:analytics")
 async def admin_analytics(callback: CallbackQuery, db) -> None:
-    if not await is_staff(db, callback.from_user.id, settings.owner_id_set):
+    if not (
+        await is_staff(db, callback.from_user.id, settings.owner_id_set)
+        or await can_manage_channels(db, callback.from_user.id, settings.owner_id_set)
+    ):
         await callback.answer("Staff access required.", show_alert=True)
         return
     stats = await get_advanced_analytics(db)
