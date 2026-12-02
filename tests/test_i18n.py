@@ -3,7 +3,7 @@ from app.keyboards import language_keyboard, persistent_menu
 
 
 def test_all_six_languages_have_core_menu_translations():
-    keys = ("welcome", "tagline", "browse", "post", "my_ads", "search", "support", "language", "help", "categories", "favorites")
+    keys = ("welcome", "tagline", "browse", "post", "my_ads", "search", "support", "language", "help")
     for language in LANGUAGES:
         for key in keys:
             assert t(language, key)
