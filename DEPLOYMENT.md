@@ -38,9 +38,8 @@ This feature uses Telegram's native contact-sharing button and does not send SMS
 ## User features
 
 - `/start` opens the main menu.
-- Users can browse approved ads by category, search listings and save favourites.
+- Users can browse all approved listings and search by keyword.
 - Create listing accepts up to 10 photos, videos, documents, animations, audio or voice files.
-- A category is required for each new listing: electronics, vehicles, property, services, gaming or other.
 - Every listing enters manual review before publication.
 - Users can inspect listing statuses and moderator rejection reasons under My Listings.
 - Users can contact advertisers using the username associated with the submitting Telegram account or use the private relay.
@@ -70,7 +69,7 @@ This feature uses Telegram's native contact-sharing button and does not send SMS
 
 - `/panel` or `/admin` opens the dashboard.
 - Overview shows listing totals, pending reviews, published listings, reports, support tickets, users and channels.
-- Advanced analytics shows activity and listing totals for the last seven days, plus favorites, featured ads and open reports.
+- Advanced analytics shows activity and listing totals for the last seven days, plus featured ads and open reports.
 - Pending ads, support inbox, channels, team roles, reports and recent ads are available from the dashboard.
 - `/feature AD_ID` makes an approved listing featured for 24 hours (staff only).
 - `/user USER_ID` or `/user @username` opens an owner-only user profile.
