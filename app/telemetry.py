@@ -37,7 +37,6 @@ _MENU_ACTION_CATEGORIES = {
     "support": "support",
     "language": "language",
     "categories": "browse",
-    "favorites": "browse",
     "help": "other",
     "admin": "admin",
 }
