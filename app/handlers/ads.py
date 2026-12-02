@@ -33,6 +33,11 @@ from app.media import send_media_items
 
 router = Router()
 
+def telegram_public_contact(username: str | None) -> str | None:
+    """Build a contact only from Telegram's trusted sender profile field."""
+    return f"@{username}" if username else None
+
+
 BLOCKED_TERMS = (
     "password", "login code", "recovery code", "session string",
     "رمز عبور", "کد ورود", "کد تایید", "کد تأیید", "سشن"
@@ -214,7 +219,7 @@ async def proceed_to_contact(callback: CallbackQuery, state: FSMContext, db) -> 
         return
     # Never accept a free-form username: use only the username Telegram reports
     # for the account that owns this listing. Without one, in-bot contact remains available.
-    contact = f"@{callback.from_user.username}" if callback.from_user.username else None
+    contact = telegram_public_contact(callback.from_user.username)
     await save_ad(callback, state, db, contact)
     await callback.answer()
 
