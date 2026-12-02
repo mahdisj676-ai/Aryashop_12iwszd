@@ -222,7 +222,7 @@ settings_screen() {
   local language expiry token owner
   token="$(env_value BOT_TOKEN)"
   owner="$(env_value OWNER_IDS)"
-  language="Persian-first (English localization pending)"
+  language="6 language menus (Persian, English, Turkish, Arabic, German, Russian)"
   expiry="7 days (current application default)"
   printf "\n%b\n" "$BOLD$CYAN  SETTINGS & SECURITY$RESET"
   printf "  Interface       %s\n" "$language"
@@ -231,7 +231,8 @@ settings_screen() {
   printf "  Owner IDs       %s\n" "$([[ -n "$owner" ]] && echo configured || echo missing)"
   printf "\n  .env permissions are restricted to the server account (mode 600).\n"
   printf "  Never share .env, bot tokens, or database credentials.\n"
-  printf "\n  Note: English localization and advanced moderation screens are not implemented yet.\n"
+  printf "\n  Security: free Telegram contact check; no SMS OTP and no phone number stored.\n"
+  printf "  Runtime: PostgreSQL + Telegram bot only (no website or Mini App).\n"
 }
 
 install_start() {
