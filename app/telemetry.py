@@ -17,6 +17,8 @@ _COMMAND_CATEGORIES = {
 
 _CALLBACK_CATEGORIES = {
     "admin": "admin",
+    "categories": "browse",
+    "favorites": "browse",
     "ad": "ads",
     "adcontact": "ads",
     "admedia": "ads",
