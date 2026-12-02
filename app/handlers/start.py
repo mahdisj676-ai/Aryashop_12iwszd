@@ -16,7 +16,6 @@ MENU_ACTIONS = {
     for key, action in (
         ("browse", "browse"), ("post", "newad"), ("my_ads", "myads"),
         ("search", "search"), ("support", "support"), ("language", "language"),
-        ("categories", "categories"), ("favorites", "favorites"),
         ("help", "help"), ("admin", "admin"),
     )
 }
@@ -52,8 +51,8 @@ async def persistent_menu_handler(message: Message, state: FSMContext, db) -> No
         from app.handlers.ads import begin_ad
         await begin_ad(message, state, db)
     elif action == "browse":
-        from app.handlers.features import show_categories
-        await show_categories(message, language)
+        from app.handlers.ads import show_latest_ads
+        await show_latest_ads(message, db, language)
     elif action == "search":
         from app.handlers.ads import begin_search
         await begin_search(message, state, db)
@@ -63,12 +62,6 @@ async def persistent_menu_handler(message: Message, state: FSMContext, db) -> No
     elif action == "support":
         from app.handlers.support import begin_support
         await begin_support(message, state, language)
-    elif action == "categories":
-        from app.handlers.features import show_categories
-        await show_categories(message, language)
-    elif action == "favorites":
-        from app.handlers.features import show_favorites
-        await show_favorites(message, db, message.from_user.id)
     elif action == "language":
         await message.answer(t(language, "choose_language"), reply_markup=language_keyboard())
     elif action == "help":
