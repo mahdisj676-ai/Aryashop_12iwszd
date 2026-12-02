@@ -132,9 +132,9 @@ async def ad_body(message: Message, state: FSMContext, db) -> None:
     await state.update_data(body=body, media_items=[])
     await state.set_state(AdForm.category)
     prompt_text = (
-        "🗂 <b>NEW LISTING · 2/3</b>\\n\\nChoose the category for your listing."
+        "🗂 <b>NEW LISTING · 2/3</b>\n\nChoose the category for your listing."
         if language == "en" else
-        "🗂 <b>ثبت آگهی · مرحله ۲ از ۳</b>\\n\\nدسته‌بندی مناسب آگهی رو انتخاب کن."
+        "🗂 <b>ثبت آگهی · مرحله ۲ از ۳</b>\n\nدسته‌بندی مناسب آگهی رو انتخاب کن."
     )
     await message.answer(
         prompt_text, parse_mode="HTML", reply_markup=category_keyboard(language)
@@ -155,9 +155,9 @@ async def choose_ad_category(callback: CallbackQuery, state: FSMContext, db) -> 
     await state.set_state(AdForm.media)
     language = await get_user_language(db, callback.from_user.id)
     prompt_text = (
-        "📸 <b>NEW LISTING · 3/3</b>\\n\\nSend up to 10 photos, videos, documents, animations or audio files.\\nWhen finished, tap <b>Finish media</b>."
+        "📸 <b>NEW LISTING · 3/3</b>\n\nSend up to 10 photos, videos, documents, animations or audio files.\nWhen finished, tap <b>Finish media</b>."
         if language == "en" else
-        "📸 <b>ثبت آگهی · مرحله ۳ از ۳</b>\\n\\nتا ۱۰ عکس، ویدئو، فایل، گیف یا فایل صوتی بفرست.\\nوقتی تموم شد، روی <b>پایان فایل‌ها</b> بزن."
+        "📸 <b>ثبت آگهی · مرحله ۳ از ۳</b>\n\nتا ۱۰ عکس، ویدئو، فایل، گیف یا فایل صوتی بفرست.\nوقتی تموم شد، روی <b>پایان فایل‌ها</b> بزن."
     )
     prompt = await callback.message.answer(
         prompt_text, parse_mode="HTML", reply_markup=media_step_keyboard(False, language)
