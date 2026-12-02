@@ -22,6 +22,17 @@ from app.telemetry import classify_interaction
 from app.keyboards import phone_request_keyboard
 
 
+def unwrap_update_event(update):
+    """Return the message or callback query carried by an aiogram Update."""
+    if isinstance(update, (Message, CallbackQuery)):
+        return update
+    return (
+        getattr(update, "message", None)
+        or getattr(update, "edited_message", None)
+        or getattr(update, "callback_query", None)
+    )
+
+
 PHONE_MESSAGES = {
     "fa": {
         "prompt": "🔐 <b>تأیید اولیه حساب</b>\nبرای استفاده از آریاشاپ، دکمه زیر رو بزن تا تلگرام مخاطب خودت رو ارسال کنه. شماره تلفن ذخیره نمی‌شه؛ فقط وضعیت تأیید ثبت می‌شه.",
@@ -174,8 +185,11 @@ async def main() -> None:
     @dp.update.middleware()
     async def inject_db(handler, event, data):
         data["db"] = db
-        user = getattr(event, "from_user", None)
-        interaction = classify_interaction(event)
+        # The dispatcher update middleware receives an Update wrapper, not
+        # the inner Message/CallbackQuery. Unwrap it before reading sender data.
+        update_event = unwrap_update_event(event)
+        user = getattr(update_event, "from_user", None)
+        interaction = classify_interaction(update_event) if update_event else None
         if user and interaction:
             category, action, details, is_start = interaction
             try:
@@ -198,43 +212,44 @@ async def main() -> None:
                 logging.exception("Could not record interaction for user %s", user.id)
         # Private bot access is gated by Telegram's own Share Contact button.
         # Only the verification timestamp is persisted; the phone number is never stored.
-        if user and isinstance(event, Message) and event.chat.type == "private":
+        if user and isinstance(update_event, Message) and update_event.chat.type == "private":
             if await is_user_blocked(db, user.id):
-                await event.answer("⛔ دسترسی این حساب به آریاشاپ محدود شده است.")
+                await update_event.answer("⛔ دسترسی این حساب به آریاشاپ محدود شده است.")
                 return None
-            if event.contact is not None:
-                if event.contact.user_id != user.id:
+            if update_event.contact is not None:
+                if update_event.contact.user_id != user.id:
                     language = await get_user_language(db, user.id)
-                    await event.answer(
-                        PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["mismatch"]
+                    await update_event.answer(
+                        PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["mismatch"],
+                        reply_markup=phone_request_keyboard(language),
                     )
                     return None
                 await mark_phone_verified(db, user.id)
                 language = await get_user_language(db, user.id)
-                await event.answer(
+                await update_event.answer(
                     PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["verified"],
                     reply_markup=ReplyKeyboardRemove(),
                 )
-                await start.send_home(event, db, user.id)
+                await start.send_home(update_event, db, user.id)
                 return None
             if not await is_phone_verified(db, user.id):
                 language = await get_user_language(db, user.id)
-                await event.answer(
+                await update_event.answer(
                     PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["prompt"],
                     parse_mode="HTML",
                     reply_markup=phone_request_keyboard(language),
                 )
                 return None
-        elif user and isinstance(event, CallbackQuery):
-            chat = event.message.chat if event.message else None
+        elif user and isinstance(update_event, CallbackQuery):
+            chat = update_event.message.chat if update_event.message else None
             if chat and chat.type == "private":
                 if await is_user_blocked(db, user.id):
-                    await event.answer("⛔ دسترسی این حساب محدود شده است.", show_alert=True)
+                    await update_event.answer("⛔ دسترسی این حساب محدود شده است.", show_alert=True)
                     return None
                 if not await is_phone_verified(db, user.id):
-                    await event.answer("ابتدا تأیید شماره را انجام بده.", show_alert=True)
+                    await update_event.answer("ابتدا تأیید شماره را انجام بده.", show_alert=True)
                     language = await get_user_language(db, user.id)
-                    await event.message.answer(
+                    await update_event.message.answer(
                         PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["callback"],
                         reply_markup=phone_request_keyboard(language),
                     )
