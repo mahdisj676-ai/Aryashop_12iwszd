@@ -5,7 +5,6 @@ from app.keyboards import (
     moderation_keyboard,
     persistent_menu,
     phone_request_keyboard,
-    category_filter_keyboard,
     rejection_cancel_keyboard,
     support_cancel_keyboard,
     support_ticket_keyboard,
@@ -78,7 +77,7 @@ def test_admin_and_moderation_keyboards_build():
 def test_persistent_menu_layout_is_compact_for_mobile():
     markup = persistent_menu(is_admin=True, language="fa")
     row_sizes = [len(row) for row in markup.keyboard]
-    assert row_sizes == [1, 2, 2, 2, 2, 1]
+    assert row_sizes == [1, 2, 2, 2, 1]
 
 
 def test_user_management_buttons_are_owner_only():
@@ -99,9 +98,13 @@ def test_phone_verification_button_requests_telegram_contact():
     assert buttons[0].request_contact is True
 
 
-def test_category_filter_keyboard_contains_all_options():
-    buttons = all_inline_buttons(category_filter_keyboard("fa"))
-    callbacks = {button.callback_data for button in buttons}
-    assert "category:filter:all:0" in callbacks
-    for category in ("electronics", "vehicles", "property", "services", "gaming", "other"):
-        assert f"category:filter:{category}:0" in callbacks
+
+def test_removed_category_and_saved_ads_buttons_are_not_in_menus():
+    for language in ("fa", "en", "tr", "ar", "de", "ru"):
+        inline = {b.text for b in all_inline_buttons(main_menu(language=language))}
+        reply = {b.text for b in all_reply_buttons(persistent_menu(language=language))}
+        combined = " ".join(inline | reply)
+        assert "Favorites" not in combined
+        assert "ذخیره‌شده‌ها" not in combined
+        assert "Categories" not in combined
+        assert "دسته‌بندی‌ها" not in combined
