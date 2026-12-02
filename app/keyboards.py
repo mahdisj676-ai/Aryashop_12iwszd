@@ -116,12 +116,12 @@ def main_menu(is_admin: bool = False, language: str = "fa") -> InlineKeyboardMar
 
 def phone_request_keyboard(language: str = "fa") -> ReplyKeyboardMarkup:
     labels = {
-        "fa": ("📱 تأیید شماره با تلگرام", "برای ادامه، دکمه تأیید شماره را بزن"),
-        "en": ("📱 Share my phone number", "Tap the button to verify your account"),
-        "tr": ("📱 Telefon numaramı paylaş", "Hesabını doğrulamak için düğmeye dokun"),
-        "ar": ("📱 مشاركة رقم هاتفي", "اضغط الزر للتحقق من حسابك"),
-        "de": ("📱 Meine Nummer teilen", "Tippe zum Bestätigen deines Kontos auf die Schaltfläche"),
-        "ru": ("📱 Поделиться номером", "Нажмите кнопку, чтобы подтвердить аккаунт"),
+        "fa": ("📱 ارسال شماره به مالک", "با ارسال شماره، حساب تو تأیید می‌شود"),
+        "en": ("📱 Send number to bot owner", "Share your number to verify your account"),
+        "tr": ("📱 Numarayı bot sahibine gönder", "Hesabını doğrulamak için numaranı paylaş"),
+        "ar": ("📱 إرسال الرقم إلى مالك البوت", "شارك رقمك للتحقق من حسابك"),
+        "de": ("📱 Nummer an Bot-Eigentümer senden", "Teile deine Nummer zur Kontobestätigung"),
+        "ru": ("📱 Отправить номер владельцу бота", "Поделитесь номером для подтверждения аккаунта"),
     }
     button_text, placeholder = labels.get(language, labels["en"])
     return ReplyKeyboardMarkup(
