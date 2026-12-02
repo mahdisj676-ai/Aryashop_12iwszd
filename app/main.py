@@ -35,42 +35,78 @@ def unwrap_update_event(update):
 
 PHONE_MESSAGES = {
     "fa": {
-        "prompt": "🔐 <b>تأیید اولیه حساب</b>\nبرای استفاده از آریاشاپ، دکمه زیر رو بزن تا تلگرام مخاطب خودت رو ارسال کنه. شماره تلفن ذخیره نمی‌شه؛ فقط وضعیت تأیید ثبت می‌شه.",
-        "verified": "✅ شماره حساب تلگرامت تأیید شد. شماره در دیتابیس ذخیره نمی‌شه.",
-        "mismatch": "⚠️ فقط مخاطبِ متعلق به حساب تلگرام خودت قابل تأییده. از دکمه «تأیید شماره با تلگرام» استفاده کن.",
-        "callback": "🔐 برای ادامه، مخاطب متعلق به حساب خودت رو به اشتراک بذار.",
+        "prompt": "🔐 <b>تأیید حساب</b>\\nبا زدن دکمه زیر، شماره تلگرامت در پیام خصوصی برای مالک ربات ارسال می‌شه تا اگر مشکلی پیش اومد بتونه پیگیری کنه. شماره در دیتابیس آریاشاپ ذخیره نمی‌شه.",
+        "verified": "✅ شماره تأیید شد و برای مالک ربات ارسال شد. شماره در دیتابیس آریاشاپ ذخیره نمی‌شه.",
+        "notify_failed": "⚠️ تأیید انجام شد، اما ارسال شماره به مالک ناموفق بود. لطفاً از بخش پشتیبانی اطلاع بده.",
+        "mismatch": "⚠️ فقط مخاطبِ متعلق به حساب تلگرام خودت قابل تأییده. از دکمه اشتراک‌گذاری شماره استفاده کن.",
+        "callback": "🔐 با زدن دکمه زیر، شماره‌ات برای پیگیری مشکلات به مالک ربات ارسال می‌شه.",
     },
     "en": {
-        "prompt": "🔐 <b>Account verification</b>\nShare your own Telegram contact to continue. The phone number is not stored; only the verification status is kept.",
-        "verified": "✅ Your Telegram account contact is verified. The phone number is not stored.",
+        "prompt": "🔐 <b>Account verification</b>\\nBy tapping the button, your Telegram phone number will be sent in a private message to the bot owner for troubleshooting. Aryashop does not store the number in its database.",
+        "verified": "✅ Your number is verified and has been sent to the bot owner. Aryashop does not store it in its database.",
+        "notify_failed": "⚠️ Verification succeeded, but the bot could not send your number to the owner. Please contact support.",
         "mismatch": "⚠️ You can only verify by sharing the contact belonging to your own Telegram account.",
-        "callback": "🔐 Share the contact belonging to your own account to continue.",
+        "callback": "🔐 By tapping the button, your number will be sent to the bot owner for troubleshooting.",
     },
     "tr": {
-        "prompt": "🔐 <b>Hesap doğrulama</b>\nDevam etmek için kendi Telegram kişini paylaş. Telefon numaran saklanmaz; yalnızca doğrulama durumu kaydedilir.",
-        "verified": "✅ Telegram hesabın doğrulandı. Telefon numaran veritabanına kaydedilmez.",
+        "prompt": "🔐 <b>Hesap doğrulama</b>\\nDüğmeye dokunduğunda Telegram telefon numaran sorunların takibi için bot sahibine özel mesajla gönderilir. Aryashop numaranı veritabanında saklamaz.",
+        "verified": "✅ Numaran doğrulandı ve bot sahibine gönderildi. Aryashop numaranı veritabanında saklamaz.",
+        "notify_failed": "⚠️ Doğrulama başarılı, ancak numaran bot sahibine gönderilemedi. Lütfen destek ekibine ulaş.",
         "mismatch": "⚠️ Yalnızca kendi Telegram hesabına ait kişiyi paylaşarak doğrulama yapabilirsin.",
-        "callback": "🔐 Devam etmek için kendi Telegram kişini paylaş.",
+        "callback": "🔐 Düğmeye dokunduğunda numaran sorunların takibi için bot sahibine gönderilir.",
     },
     "ar": {
-        "prompt": "🔐 <b>التحقق من الحساب</b>\nشارك جهة الاتصال الخاصة بحسابك على تيليجرام للمتابعة. لا يتم حفظ رقم الهاتف؛ يتم حفظ حالة التحقق فقط.",
-        "verified": "✅ تم التحقق من حساب تيليجرام. لا يتم حفظ رقم هاتفك.",
+        "prompt": "🔐 <b>التحقق من الحساب</b>\\nعند الضغط على الزر، سيتم إرسال رقم هاتف تيليجرام الخاص بك برسالة خاصة إلى مالك البوت لمتابعة أي مشكلة. لا يخزن Aryashop الرقم في قاعدة بياناته.",
+        "verified": "✅ تم التحقق من رقمك وإرساله إلى مالك البوت. لا يخزن Aryashop الرقم في قاعدة بياناته.",
+        "notify_failed": "⚠️ تم التحقق، لكن تعذر إرسال رقمك إلى المالك. يرجى التواصل مع الدعم.",
         "mismatch": "⚠️ يمكنك التحقق فقط من خلال مشاركة جهة الاتصال المرتبطة بحسابك.",
-        "callback": "🔐 شارك جهة الاتصال الخاصة بحسابك للمتابعة.",
+        "callback": "🔐 عند الضغط على الزر، سيتم إرسال رقمك إلى مالك البوت لمتابعة المشكلات.",
     },
     "de": {
-        "prompt": "🔐 <b>Kontoverifizierung</b>\nTeile deinen eigenen Telegram-Kontakt, um fortzufahren. Die Telefonnummer wird nicht gespeichert; nur der Prüfstatus bleibt erhalten.",
-        "verified": "✅ Dein Telegram-Konto wurde bestätigt. Die Telefonnummer wird nicht gespeichert.",
+        "prompt": "🔐 <b>Kontoverifizierung</b>\\nWenn du auf die Schaltfläche tippst, wird deine Telegram-Telefonnummer dem Bot-Eigentümer privat zur Fehlerbehebung gesendet. Aryashop speichert die Nummer nicht in seiner Datenbank.",
+        "verified": "✅ Deine Nummer wurde bestätigt und an den Bot-Eigentümer gesendet. Aryashop speichert sie nicht in seiner Datenbank.",
+        "notify_failed": "⚠️ Die Verifizierung war erfolgreich, aber deine Nummer konnte nicht an den Eigentümer gesendet werden. Bitte kontaktiere den Support.",
         "mismatch": "⚠️ Du kannst nur den Kontakt bestätigen, der zu deinem eigenen Telegram-Konto gehört.",
-        "callback": "🔐 Teile deinen eigenen Telegram-Kontakt, um fortzufahren.",
+        "callback": "🔐 Wenn du auf die Schaltfläche tippst, wird deine Nummer dem Bot-Eigentümer zur Fehlerbehebung gesendet.",
     },
     "ru": {
-        "prompt": "🔐 <b>Проверка аккаунта</b>\nПоделитесь собственным контактом Telegram, чтобы продолжить. Номер телефона не сохраняется; записывается только статус проверки.",
-        "verified": "✅ Аккаунт Telegram подтверждён. Номер телефона не сохраняется.",
+        "prompt": "🔐 <b>Проверка аккаунта</b>\\nПри нажатии кнопки ваш номер Telegram будет отправлен владельцу бота в личном сообщении для решения возможных проблем. Aryashop не хранит номер в своей базе данных.",
+        "verified": "✅ Ваш номер подтверждён и отправлен владельцу бота. Aryashop не хранит его в своей базе данных.",
+        "notify_failed": "⚠️ Проверка прошла успешно, но не удалось отправить номер владельцу. Пожалуйста, обратитесь в поддержку.",
         "mismatch": "⚠️ Подтвердить можно только контакт, принадлежащий вашему аккаунту Telegram.",
-        "callback": "🔐 Поделитесь собственным контактом Telegram, чтобы продолжить.",
+        "callback": "🔐 При нажатии кнопки ваш номер будет отправлен владельцу бота для решения проблем.",
     },
 }
+
+
+async def notify_owners_phone_shared(bot, user, phone_number: str, owner_ids) -> bool:
+    """Send a contact shared by its owner to configured bot owners only."""
+    owner_ids = tuple(owner_ids)
+    if not owner_ids:
+        logging.error("Phone contact received but no bot owner IDs are configured")
+        return False
+
+    display_name = " ".join(
+        part for part in (user.first_name, user.last_name) if part
+    ) or "نام ثبت نشده"
+    username = f"@{user.username}" if user.username else "بدون یوزرنیم"
+    notice = (
+        "📱 <b>شماره تماس برای پیگیری پشتیبانی</b>\\n"
+        f"👤 نام: {html.escape(display_name)}\\n"
+        f"🔗 یوزرنیم: {html.escape(username)}\\n"
+        f"📞 شماره: <code>{html.escape(phone_number)}</code>\\n"
+        f"🆔 شناسه تلگرام: <code>{user.id}</code>"
+    )
+
+    delivered = False
+    for owner_id in owner_ids:
+        try:
+            await bot.send_message(owner_id, notice, parse_mode="HTML")
+            delivered = True
+        except Exception:
+            logging.exception("Could not send shared phone contact to owner %s", owner_id)
+    return delivered
+
 
 
 def public_commands(language: str = "en") -> list[BotCommand]:
@@ -226,8 +262,12 @@ async def main() -> None:
                     return None
                 await mark_phone_verified(db, user.id)
                 language = await get_user_language(db, user.id)
+                owner_notified = await notify_owners_phone_shared(
+                    bot, user, update_event.contact.phone_number, settings.owner_id_set
+                )
+                phone_message_key = "verified" if owner_notified else "notify_failed"
                 await update_event.answer(
-                    PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])["verified"],
+                    PHONE_MESSAGES.get(language, PHONE_MESSAGES["en"])[phone_message_key],
                     reply_markup=ReplyKeyboardRemove(),
                 )
                 await start.send_home(update_event, db, user.id)
